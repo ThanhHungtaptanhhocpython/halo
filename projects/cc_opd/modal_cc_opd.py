@@ -32,9 +32,13 @@ image = (
 volume = modal.Volume.from_name("halo-runs", create_if_missing=True, version=2)
 
 
+# GPU type is read on the local machine at import time; set CC_OPD_GPU="" (or "none") for a CPU-only run.
+_GPU = os.environ.get("CC_OPD_GPU", "H100") or None
+
+
 @app.function(
     image=image,
-    gpu="H200",
+    gpu=_GPU,
     volumes={"/mnt/halo": volume},
     secrets=[modal.Secret.from_name("huggingface-secret")],
     timeout=3600,
@@ -45,6 +49,7 @@ def run_self_cc_opd(
     num_train: int = 128,
     num_eval: int = 40,
     seed: int = 42,
+    max_new_tokens: int = 192,
 ) -> dict:
     import subprocess
     import sys
@@ -69,6 +74,8 @@ def run_self_cc_opd(
         str(num_eval),
         "--seed",
         str(seed),
+        "--max_new_tokens",
+        str(max_new_tokens),
     ]
     proc = subprocess.run(cmd, check=False)
     if proc.returncode != 0:
@@ -86,6 +93,7 @@ def main(
     num_train: int = 128,
     num_eval: int = 40,
     seed: int = 42,
+    max_new_tokens: int = 192,
 ) -> None:
     summary = run_self_cc_opd.remote(
         model_id=model_id,
@@ -93,6 +101,7 @@ def main(
         num_train=num_train,
         num_eval=num_eval,
         seed=seed,
+        max_new_tokens=max_new_tokens,
     )
     print("\n=== CC-OPD SUMMARY ===")
     print(json.dumps(summary, indent=2, ensure_ascii=False))
