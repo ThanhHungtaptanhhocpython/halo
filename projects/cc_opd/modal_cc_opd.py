@@ -1,15 +1,23 @@
-"""Modal launcher for Self-CC-OPD / CC-OPD multi-constraint training inside Halo's Hopper image."""
+"""Modal launcher for CC-OPD on Halo: data prep, Halo offline-GRPO training, and evaluation.
+
+The whole Halo checkout is mounted at /workspace so the training entry point runs Halo's own
+scripts/training/grpo/offline.py (the OfflineGRPOTrainer stack) inside the public Halo image.
+"""
 
 from __future__ import annotations
 
 import json
 import os
+import shlex
+import subprocess
+import sys
 from pathlib import Path
 
 import modal
 
 APP_NAME = "halo-cc-opd-prototype"
 PROJECT_DIR = Path(__file__).resolve().parent
+REPO_ROOT = PROJECT_DIR.parent.parent
 
 app = modal.App(APP_NAME)
 
@@ -26,23 +34,34 @@ image = (
             "HALO_IN_CONTAINER": "1",
         }
     )
-    .add_local_dir(str(PROJECT_DIR), remote_path="/workspace/projects/cc_opd")
+    .add_local_dir(str(REPO_ROOT), remote_path="/workspace", ignore_hidden_files=True)
 )
 
 volume = modal.Volume.from_name("halo-runs", create_if_missing=True, version=2)
-
 
 # GPU type is read on the local machine at import time; set CC_OPD_GPU="" (or "none") for a CPU-only run.
 _GPU = os.environ.get("CC_OPD_GPU", "H100") or None
 
 
-@app.function(
-    image=image,
-    gpu=_GPU,
-    volumes={"/mnt/halo": volume},
-    secrets=[modal.Secret.from_name("huggingface-secret")],
-    timeout=3600,
-)
+DATA_DIR = Path("/mnt/halo/cc_opd_data")
+
+
+def _run(cmd: list[str]) -> None:
+    print("+ " + " ".join(shlex.quote(c) for c in cmd), flush=True)
+    proc = subprocess.run(cmd, check=False, cwd="/workspace")
+    if proc.returncode != 0:
+        raise RuntimeError(f"command failed with exit code {proc.returncode}: {cmd[0]}")
+    volume.commit()
+
+
+def _makedirs() -> None:
+    for sub in ("hf", "hf/datasets", "tmp", "cc_opd_data", "cc_opd_out"):
+        (Path("/mnt/halo") / sub).mkdir(parents=True, exist_ok=True)
+    volume.commit()
+
+
+@app.function(image=image, gpu=_GPU, volumes={"/mnt/halo": volume},
+              secrets=[modal.Secret.from_name("huggingface-secret")], timeout=3600)
 def run_self_cc_opd(
     model_id: str = "Qwen/Qwen3-4B-Instruct-2507",
     max_steps: int = 60,
@@ -51,39 +70,129 @@ def run_self_cc_opd(
     seed: int = 42,
     max_new_tokens: int = 192,
 ) -> dict:
-    import subprocess
-    import sys
-
-    for sub in ("hf", "hf/datasets", "tmp", "cc_opd_out"):
-        (Path("/mnt/halo") / sub).mkdir(parents=True, exist_ok=True)
-
-    os.chdir("/workspace")
-    out_dir = Path(f"/mnt/halo/cc_opd_out/{model_id.replace('/', '__')}_seed{seed}")
-    cmd = [
-        sys.executable,
-        "/workspace/projects/cc_opd/train_cc_opd.py",
-        "--model_name_or_path",
-        model_id,
-        "--output_dir",
-        str(out_dir),
-        "--max_steps",
-        str(max_steps),
-        "--num_train",
-        str(num_train),
-        "--num_eval",
-        str(num_eval),
-        "--seed",
-        str(seed),
-        "--max_new_tokens",
-        str(max_new_tokens),
-    ]
-    proc = subprocess.run(cmd, check=False)
-    if proc.returncode != 0:
-        raise RuntimeError(f"train_cc_opd.py failed with exit code {proc.returncode}")
-
+    """Prototype standalone loop (projects/cc_opd/train_cc_opd.py), kept for reference."""
+    _makedirs()
+    out_dir = Path(f"/mnt/halo/cc_opd_out/{model_id.replace('/', '__')}_seed{seed}_proto")
+    _run(
+        [
+            sys.executable,
+            "/workspace/projects/cc_opd/train_cc_opd.py",
+            "--model_name_or_path", model_id,
+            "--output_dir", str(out_dir),
+            "--max_steps", str(max_steps),
+            "--num_train", str(num_train),
+            "--num_eval", str(num_eval),
+            "--seed", str(seed),
+            "--max_new_tokens", str(max_new_tokens),
+        ]
+    )
     summary = json.loads((out_dir / "cc_opd_summary.json").read_text(encoding="utf-8"))
     volume.commit()
     return summary
+
+
+@app.function(image=image, gpu=_GPU, volumes={"/mnt/halo": volume},
+              secrets=[modal.Secret.from_name("huggingface-secret")], timeout=7200)
+def prepare_data(
+    model_id: str = "Qwen/Qwen3-4B-Instruct-2507",
+    num_train_prompts: int = 64,
+    num_fresh_eval: int = 40,
+    group_size: int = 8,
+    max_new_tokens: int = 192,
+    seed: int = 42,
+) -> dict:
+    """Roll and score the offline-GRPO groups (counterfactual + verifier rewards) with the frozen base."""
+    _makedirs()
+    out_dir = DATA_DIR
+    _run(
+        [
+            sys.executable,
+            "/workspace/projects/cc_opd/prepare_offline_grpo_data.py",
+            "--model_name_or_path", model_id,
+            "--output_dir", str(out_dir),
+            "--num_train_prompts", str(num_train_prompts),
+            "--num_fresh_eval", str(num_fresh_eval),
+            "--group_size", str(group_size),
+            "--max_new_tokens", str(max_new_tokens),
+            "--seed", str(seed),
+        ]
+    )
+    summary = json.loads((out_dir / "fresh_eval.json").read_text(encoding="utf-8"))
+    summary |= {"data_dir": str(out_dir)}
+    volume.commit()
+    return summary
+
+
+@app.function(image=image, gpu=_GPU, volumes={"/mnt/halo": volume},
+              secrets=[modal.Secret.from_name("huggingface-secret")], timeout=14400)
+def train_offline_grpo(
+    model_id: str = "Qwen/Qwen3-4B-Instruct-2507",
+    seed: int = 42,
+    num_gpus: int = 1,
+    config_path: str = "/workspace/projects/cc_opd/cc_opd_offline_grpo.yaml",
+) -> dict:
+    """Train CC-OPD through Halo's own OfflineGRPOTrainer entry point.
+
+    The dataset path stays in the YAML: HaloArgumentParser refuses CLI overrides of container
+    fields like ``dataset`` ("set it in the YAML"), so both YAMLs point at DATA_DIR/train.jsonl.
+    Scalar fields (model, output_dir, seed) are passed as --key=value overrides, the only form
+    the parser accepts. On a CPU-only container the entry point runs as plain python (torchrun
+    would initialize an NCCL backend that no GPU serves).
+    """
+    _makedirs()
+    data_file = DATA_DIR / "train.jsonl"
+    if not data_file.exists():
+        raise RuntimeError(f"no dataset at {data_file} — run prepare_data first")
+    out_dir = Path(f"/mnt/halo/cc_opd_out/{model_id.replace('/', '__')}_seed{seed}")
+    overrides = [f"--model_name_or_path={model_id}", f"--output_dir={out_dir}", f"--seed={seed}"]
+    import torch
+
+    if torch.cuda.is_available():
+        cmd = ["torchrun", f"--nproc_per_node={num_gpus}", "scripts/training/grpo/offline.py", config_path, *overrides]
+    else:
+        cmd = [sys.executable, "scripts/training/grpo/offline.py", config_path, *overrides]
+    _run(cmd)
+    volume.commit()
+    return {"output_dir": str(out_dir), "command": " ".join(cmd)}
+
+
+@app.function(image=image, gpu=_GPU, volumes={"/mnt/halo": volume},
+              secrets=[modal.Secret.from_name("huggingface-secret")], timeout=7200)
+def evaluate(
+    model_id: str = "Qwen/Qwen3-4B-Instruct-2507",
+    adapter_path: str = "",
+    seed: int = 42,
+    max_new_tokens: int = 192,
+) -> dict:
+    """Score base (empty adapter_path) or the trained adapter on the fresh evaluation items.
+
+    ``adapter_path`` may be an output_dir holding checkpoint-* subdirs; the newest checkpoint is
+    resolved here inside the container, where the volume is mounted (Halo saves checkpoint-<step>
+    under output_dir, there is no /final).
+    """
+    _makedirs()
+    target = adapter_path
+    if adapter_path:
+        adapter_dir = Path(adapter_path)
+        if adapter_dir.is_dir() and not (adapter_dir / "adapter_config.json").exists():
+            checkpoints = sorted(adapter_dir.glob("checkpoint-*"), key=lambda p: int(p.name.split("-")[-1]))
+            if not checkpoints:
+                raise RuntimeError(f"{adapter_path} has no adapter_config.json and no checkpoint-* subdir")
+            target = str(checkpoints[-1])
+    cmd = [
+        sys.executable,
+        "/workspace/projects/cc_opd/eval_cc_opd.py",
+        "--model_name_or_path", model_id,
+        "--fresh_eval", str(DATA_DIR / "fresh_eval.json"),
+        "--max_new_tokens", str(max_new_tokens),
+        "--output_json", str(DATA_DIR / ("eval_adapter.json" if target else "eval_base.json")),
+    ]
+    if target:
+        cmd += ["--adapter_path", target]
+    _run(cmd)
+    result = json.loads((DATA_DIR / ("eval_adapter.json" if target else "eval_base.json")).read_text(encoding="utf-8"))
+    volume.commit()
+    return result
 
 
 @app.local_entrypoint()
@@ -105,3 +214,50 @@ def main(
     )
     print("\n=== CC-OPD SUMMARY ===")
     print(json.dumps(summary, indent=2, ensure_ascii=False))
+
+
+@app.local_entrypoint()
+def prep(
+    model_id: str = "Qwen/Qwen3-4B-Instruct-2507",
+    num_train_prompts: int = 64,
+    num_fresh_eval: int = 40,
+    group_size: int = 8,
+    max_new_tokens: int = 192,
+    seed: int = 42,
+) -> None:
+    summary = prepare_data.remote(
+        model_id=model_id,
+        num_train_prompts=num_train_prompts,
+        num_fresh_eval=num_fresh_eval,
+        group_size=group_size,
+        max_new_tokens=max_new_tokens,
+        seed=seed,
+    )
+    print("\n=== CC-OPD DATA PREP ===")
+    print(json.dumps(summary, indent=2, ensure_ascii=False))
+
+
+@app.local_entrypoint()
+def train(
+    model_id: str = "Qwen/Qwen3-4B-Instruct-2507",
+    seed: int = 42,
+    num_gpus: int = 1,
+    config_path: str = "/workspace/projects/cc_opd/cc_opd_offline_grpo.yaml",
+) -> None:
+    summary = train_offline_grpo.remote(model_id=model_id, seed=seed, num_gpus=num_gpus, config_path=config_path)
+    print("\n=== CC-OPD HALO TRAINING ===")
+    print(json.dumps(summary, indent=2, ensure_ascii=False))
+
+
+@app.local_entrypoint()
+def eval(
+    model_id: str = "Qwen/Qwen3-4B-Instruct-2507",
+    adapter_path: str = "",
+    seed: int = 42,
+    max_new_tokens: int = 192,
+) -> None:
+    result = evaluate.remote(
+        model_id=model_id, adapter_path=adapter_path, seed=seed, max_new_tokens=max_new_tokens
+    )
+    print("\n=== CC-OPD EVAL ===")
+    print(json.dumps(result, indent=2, ensure_ascii=False))

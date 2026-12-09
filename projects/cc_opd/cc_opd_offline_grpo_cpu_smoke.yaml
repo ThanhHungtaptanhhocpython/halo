@@ -1,0 +1,64 @@
+# CC-OPD as Halo Offline GRPO — CPU smoke config (Qwen3-0.6B, tiny data): proves the Halo
+# integration path end to end on Modal without a GPU. Use cc_opd_offline_grpo.yaml for real runs.
+# Launch (in the Halo image): torchrun --nproc_per_node=1 scripts/training/grpo/offline.py <this config>
+
+# --- Model ---
+model_name_or_path: Qwen/Qwen3-0.6B
+use_liger_kernel: false
+
+# --- Dataset (written by prepare_offline_grpo_data.py for this run) ---
+dataset:
+- /mnt/halo/cc_opd_data/train.jsonl
+test_size: 0.25
+
+# --- CPU smoke: no bf16, no NCCL process group, no mid-run generation eval ---
+bf16: false
+use_cpu: true
+generate_eval_examples: false
+
+# --- Offline GRPO hyperparameters ---
+loss_type: dapo
+kl_beta: 1.0
+advantage_method: z_norm
+drop_degenerate_groups: false
+
+# --- LoRA (PEFT reference = base with adapters disabled) ---
+use_peft: true
+lora_r: 8
+lora_alpha: 16
+lora_target_modules:
+- q_proj
+- k_proj
+- v_proj
+- o_proj
+- gate_proj
+- up_proj
+- down_proj
+
+# --- Training ---
+per_device_train_batch_size: 1
+per_device_eval_batch_size: 1
+num_train_epochs: 1.0
+gradient_accumulation_steps: 1
+learning_rate: 5.0e-05
+lr_scheduler_type: constant
+warmup_steps: 0
+
+# --- Sequence lengths ---
+max_prompt_length: 512
+max_completion_length: 96
+
+# --- Output ---
+output_dir: /mnt/halo/cc_opd_out/qwen3-0.6b-ccopd-cpu-smoke
+save_strategy: epoch
+save_only_model: true
+
+# --- Logging ---
+logging_steps: 1
+logging_first_step: true
+report_to: none
+
+# --- Data ---
+dataloader_num_workers: 0
+remove_unused_columns: false
+dataloader_drop_last: false

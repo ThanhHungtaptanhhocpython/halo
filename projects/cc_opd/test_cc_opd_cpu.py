@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import math
 import sys
 from pathlib import Path
@@ -90,10 +91,74 @@ def test_verifiers_and_dataset() -> None:
     assert isinstance(all_ok, bool) and 0.0 <= frac <= 1.0
 
 
+def test_completion_reward_aggregation() -> None:
+    from prepare_offline_grpo_data import completion_reward, write_jsonl
+
+    # Teacher log-probs identical under full and LOO prompts: only the verifier bonus survives.
+    flat = [-1.0, -2.0, -1.5]
+    r = completion_reward(flat, [list(flat), list(flat)], frac_satisfied=0.5, lam=2.0, clip_c=5.0, constraint_weight=1.0)
+    assert math.isclose(r, 0.5, abs_tol=1e-9)
+
+    # Positive counterfactual shift (full set likes the token more than the LOO sets) raises the reward,
+    # the symmetric clip caps it, and the verifier fraction adds on top.
+    r2 = completion_reward(
+        [-1.0], [[-4.0], [-4.0]], frac_satisfied=0.25, lam=2.0, clip_c=5.0, constraint_weight=1.0
+    )
+    # delta = (-1.0 - -4.0) + (-1.0 - -4.0) = 6.0 -> clipped to 5.0 -> 2.0*5.0 + 1.0*0.25
+    assert math.isclose(r2, 10.25, abs_tol=1e-9)
+
+    # write_jsonl enforces Halo's offline-GRPO schema: prompt as a message list, completions as
+    # message lists, rewards as a parallel number list.
+    import tempfile
+
+    good = {
+        "prompt": [{"role": "user", "content": "p"}],
+        "completions": [[{"role": "assistant", "content": "a"}], [{"role": "assistant", "content": "b"}]],
+        "rewards": [1.0, 2.0],
+    }
+    with tempfile.TemporaryDirectory() as tmp:
+        ok = Path(tmp) / "ok.jsonl"
+        write_jsonl([good], ok)
+        lines = ok.read_text(encoding="utf-8").strip().splitlines()
+        assert len(lines) == 1
+        assert json.loads(lines[0]) == good
+        bad_rows = [
+            {"prompt": "p", "completions": good["completions"], "rewards": good["rewards"]},  # string prompt
+            {"prompt": [], "completions": good["completions"], "rewards": good["rewards"]},  # empty prompt
+            {"prompt": good["prompt"], "completions": ["a"], "rewards": [1.0]},  # completions not message lists
+            {"prompt": good["prompt"], "completions": good["completions"], "rewards": [1.0]},  # length mismatch
+            {"prompt": good["prompt"], "completions": good["completions"], "rewards": ["x", "y"]},  # non-numeric rewards
+        ]
+        for bad in bad_rows:
+            try:
+                write_jsonl([bad], ok)
+                raise AssertionError(f"write_jsonl accepted a bad row: {bad}")
+            except ValueError:
+                pass
+
+
+def test_fresh_eval_roundtrip() -> None:
+    import tempfile
+
+    from eval_cc_opd import _load_examples
+
+    ds = generate_multi_constraint_dataset(5, seed=7)
+    payload = {"model": "m", "seed": 7, "examples": [ex.to_dict() for ex in ds]}
+    with tempfile.TemporaryDirectory() as tmp:
+        path = Path(tmp) / "fresh_eval.json"
+        path.write_text(json.dumps(payload), encoding="utf-8")
+        loaded = _load_examples(path)
+    assert len(loaded) == 5
+    assert all(loaded[i][0] == ds[i].query for i in range(5))
+    assert all(tuple(specs) == ds[i].constraints for (q, specs), i in zip(loaded, range(5)))
+
+
 def main() -> None:
     test_build_loo_prompts()
     test_cc_opd_reward_math()
     test_verifiers_and_dataset()
+    test_completion_reward_aggregation()
+    test_fresh_eval_roundtrip()
     print("ALL_CC_OPD_CPU_TESTS_PASSED")
 
 
