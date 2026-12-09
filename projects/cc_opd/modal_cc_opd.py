@@ -34,7 +34,13 @@ image = (
             "HALO_IN_CONTAINER": "1",
         }
     )
-    .add_local_dir(str(REPO_ROOT), remote_path="/workspace", ignore_hidden_files=True)
+    # Modal 1.7's add_local_dir takes `ignore`, not `ignore_hidden_files`: skip every dotfile
+    # component (.git, .env, ...) so no history or local secrets enter the image.
+    .add_local_dir(
+        str(REPO_ROOT),
+        remote_path="/workspace",
+        ignore=lambda path: any(part.startswith(".") for part in path.parts),
+    )
 )
 
 volume = modal.Volume.from_name("halo-runs", create_if_missing=True, version=2)
@@ -143,7 +149,7 @@ def train_offline_grpo(
     data_file = DATA_DIR / "train.jsonl"
     if not data_file.exists():
         raise RuntimeError(f"no dataset at {data_file} — run prepare_data first")
-    out_dir = Path(f"/mnt/halo/cc_opd_out/{model_id.replace('/', '__')}_seed{seed}")
+    out_dir = Path(f"/mnt/halo/cc_opd_out/{model_id.replace('/', '__')}_seed{seed}_halo")
     overrides = [f"--model_name_or_path={model_id}", f"--output_dir={out_dir}", f"--seed={seed}"]
     import torch
 
@@ -195,6 +201,52 @@ def evaluate(
     return result
 
 
+@app.function(image=image, gpu=None, volumes={"/mnt/halo": volume},
+              secrets=[modal.Secret.from_name("huggingface-secret")], timeout=1800)
+def tokenize_check(model_id: str = "Qwen/Qwen3-0.6B") -> dict:
+    """CPU-only check: run Halo's own offline-GRPO tokenization over the prepared train.jsonl.
+
+    Halo's model load places weights on a CUDA rank, so a GPU-less container cannot train; this
+    validates the dataset schema end to end through tokenize_offline_splits (render_prompt_completions
+    requires message lists) without loading weights.
+    """
+    _makedirs()
+    import importlib.util
+    from types import SimpleNamespace
+
+    import datasets
+    from transformers import AutoConfig, AutoTokenizer
+
+    from halo.trainers.grpo.offline.group_rows import tokenize_offline_splits
+
+    # The training script renders each row's message lists to text before tokenizing; mirror that.
+    spec = importlib.util.spec_from_file_location("offline_grpo_script", "/workspace/scripts/training/grpo/offline.py")
+    offline_script = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(offline_script)
+
+    args = SimpleNamespace(
+        dataset_num_proc=1,
+        max_prompt_length=512,
+        max_completion_length=96,
+        advantage_method="z_norm",
+        best_completion_emphasis=0.0,
+        drop_degenerate_groups=False,
+    )
+    cfg = AutoConfig.from_pretrained(model_id)
+    tokenizer = AutoTokenizer.from_pretrained(model_id)
+    raw = datasets.load_dataset("json", data_files=str(DATA_DIR / "train.jsonl"))["train"]
+    rendered = raw.map(lambda row: offline_script.render_offline_grpo_row(row, tokenizer, None, None))
+    tokenized, _ = tokenize_offline_splits(rendered, None, args, tokenizer, cfg, None)
+    volume.commit()
+    return {
+        "rows_in": len(raw),
+        "rows_out": len(tokenized),
+        "columns": tokenized.column_names,
+        "group_sizes": sorted(set(tokenized["group_size"])),
+        "advantage_range": [min(tokenized["advantage"]), max(tokenized["advantage"])],
+    }
+
+
 @app.local_entrypoint()
 def main(
     model_id: str = "Qwen/Qwen3-4B-Instruct-2507",
@@ -214,6 +266,13 @@ def main(
     )
     print("\n=== CC-OPD SUMMARY ===")
     print(json.dumps(summary, indent=2, ensure_ascii=False))
+
+
+@app.local_entrypoint()
+def tokcheck(model_id: str = "Qwen/Qwen3-0.6B") -> None:
+    result = tokenize_check.remote(model_id=model_id)
+    print("\n=== CC-OPD HALO TOKENIZE CHECK ===")
+    print(json.dumps(result, indent=2, ensure_ascii=False))
 
 
 @app.local_entrypoint()
