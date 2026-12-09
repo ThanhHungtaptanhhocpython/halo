@@ -1,0 +1,29 @@
+[project]
+name = "halo-ft-cc-opd"
+version = "0.1.0"
+description = "Offline CC-OPD for multi-constraint instruction following (Halo ft-hf)"
+readme = "README.md"
+requires-python = ">=3.11"
+dependencies = []
+
+[project.optional-dependencies]
+dev = ["pytest>=8.0"]
+torch = ["torch>=2.2", "transformers>=4.45", "accelerate>=0.33"]
+
+[project.scripts]
+cc-opd-generate = "cc_opd.cli:generate_main"
+cc-opd-rollout = "cc_opd.cli:rollout_main"
+cc-opd-loo = "cc_opd.cli:loo_main"
+cc-opd-export = "cc_opd.cli:export_main"
+cc-opd-eval = "cc_opd.cli:eval_main"
+
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["src"]

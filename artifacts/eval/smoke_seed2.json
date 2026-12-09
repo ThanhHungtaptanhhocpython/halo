@@ -1,0 +1,67 @@
+{
+  "seed": 2,
+  "n": 8,
+  "mean_pass_rate": 0.7541666666666667,
+  "all_constraints_pass_rate": 0.5,
+  "hard_n": 4,
+  "hard_mean_pass_rate": 0.675,
+  "hard_all_pass_rate": 0.25,
+  "results": [
+    {
+      "id": "smoke-3000000",
+      "n_constraints": 5,
+      "pass_rate": 0.6,
+      "all_pass": false,
+      "hard": true
+    },
+    {
+      "id": "smoke-3000001",
+      "n_constraints": 5,
+      "pass_rate": 1.0,
+      "all_pass": true,
+      "hard": true
+    },
+    {
+      "id": "smoke-3000002",
+      "n_constraints": 3,
+      "pass_rate": 0.3333333333333333,
+      "all_pass": false,
+      "hard": false
+    },
+    {
+      "id": "smoke-3000003",
+      "n_constraints": 3,
+      "pass_rate": 1.0,
+      "all_pass": true,
+      "hard": false
+    },
+    {
+      "id": "smoke-3000004",
+      "n_constraints": 6,
+      "pass_rate": 0.5,
+      "all_pass": false,
+      "hard": true
+    },
+    {
+      "id": "smoke-3000005",
+      "n_constraints": 5,
+      "pass_rate": 0.6,
+      "all_pass": false,
+      "hard": true
+    },
+    {
+      "id": "smoke-3000006",
+      "n_constraints": 4,
+      "pass_rate": 1.0,
+      "all_pass": true,
+      "hard": false
+    },
+    {
+      "id": "smoke-3000007",
+      "n_constraints": 3,
+      "pass_rate": 1.0,
+      "all_pass": true,
+      "hard": false
+    }
+  ]
+}

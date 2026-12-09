@@ -1,0 +1,45 @@
+# SFT warm-start — Qwen2.5-1.5B-Instruct LoRA on high pass-rate IF trajectories.
+# Launch from halo-private:
+#   whitehalo launch sft configs/.../sft_qwen25_1p5b_if_lora.yaml -n 1 -- --report_to=none
+
+model_name_or_path: Qwen/Qwen2.5-1.5B-Instruct
+
+dataset:
+- data/cc_opd/exports/sft_train.jsonl
+conversation_field: messages
+assistant_message_template: "<|im_start|>assistant\n"
+test_size: 0.02
+
+use_peft: true
+lora_r: 64
+lora_alpha: 128
+lora_target_modules:
+- q_proj
+- k_proj
+- v_proj
+- o_proj
+- gate_proj
+- up_proj
+- down_proj
+
+per_device_train_batch_size: 2
+per_device_eval_batch_size: 2
+num_train_epochs: 1.0
+gradient_accumulation_steps: 8
+learning_rate: 1.0e-04
+lr_scheduler_type: cosine
+warmup_steps: 20
+
+max_length: 4096
+packing: true
+
+output_dir: checkpoints/sft-qwen25-1p5b-ccopd-if
+eval_strategy: steps
+eval_steps: 100
+save_total_limit: 2
+save_only_model: true
+
+logging_steps: 1
+logging_first_step: true
+report_to: none
+seed: 42

@@ -1,0 +1,36 @@
+{
+  "split": "smoke",
+  "repeats": 3,
+  "mean_pass_rate": 0.7541666666666668,
+  "all_constraints_pass_rate": 0.5,
+  "hard_mean_pass_rate": 0.6750000000000002,
+  "seeds": [
+    {
+      "seed": 0,
+      "n": 8,
+      "mean_pass_rate": 0.7541666666666667,
+      "all_constraints_pass_rate": 0.5,
+      "hard_n": 4,
+      "hard_mean_pass_rate": 0.675,
+      "hard_all_pass_rate": 0.25
+    },
+    {
+      "seed": 1,
+      "n": 8,
+      "mean_pass_rate": 0.7541666666666667,
+      "all_constraints_pass_rate": 0.5,
+      "hard_n": 4,
+      "hard_mean_pass_rate": 0.675,
+      "hard_all_pass_rate": 0.25
+    },
+    {
+      "seed": 2,
+      "n": 8,
+      "mean_pass_rate": 0.7541666666666667,
+      "all_constraints_pass_rate": 0.5,
+      "hard_n": 4,
+      "hard_mean_pass_rate": 0.675,
+      "hard_all_pass_rate": 0.25
+    }
+  ]
+}

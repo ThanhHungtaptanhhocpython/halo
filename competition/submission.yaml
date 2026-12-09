@@ -1,0 +1,69 @@
+schema: 1
+
+track: "ft-hf"
+partner_tracks:
+- modal
+- lovable
+title: "Offline CC-OPD for multi-constraint instruction following"
+description: >
+  Port of Zheng et al. (EMNLP 2026) Counterfactual Constraint-Conditioned
+  On-Policy Distillation to Halo offline GRPO on Qwen2.5-1.5B-Instruct with a
+  frozen Qwen2.5-7B-Instruct leave-one-out teacher scorer on synthetic
+  rule-verifiable multi-constraint instructions.
+
+base_commit: "REPLACE_WITH_HALO_COMPETITION_BASE_COMMIT"
+
+run:
+  command: "bash scripts/eval_three_seeds.sh --split smoke --preds artifacts/preds/smoke_mock.jsonl"
+  config: "configs/halo/offline_grpo_qwen25_1p5b_ccopd.yaml"
+  gpus: 1
+  hardware: "B200"
+  minutes: 10
+
+result:
+  metric: "mean_constraint_pass_rate ; all_constraints_pass_rate"
+  unit: "rate ; rate"
+  baseline: null
+  value: null
+  repeats: 3
+  seed: 0
+  conditions: "synthetic IFEval-style constraints; |C| in 2..6; hard bucket |C|>=5"
+  points: []
+
+finetune:
+  checkpoint: "REPLACE_HF_USER/qwen25-1p5b-ccopd-if"
+  recipe: "configs/halo/offline_grpo_qwen25_1p5b_ccopd.yaml"
+  command: "whitehalo launch grpo/offline examples/grpo/offline/qwen/offline_grpo_qwen25_1p5b_ccopd.yaml -n 1 -- --report_to=none --seed=42"
+  dataset: "REPLACE_HF_USER/halo-cc-opd-if"
+  dataset_code: "src/cc_opd/generate_data.py"
+  generated_with:
+  - "Qwen/Qwen2.5-1.5B-Instruct: student rollouts"
+  - "Qwen/Qwen2.5-7B-Instruct: frozen LOO teacher scoring"
+  eval_command: "bash scripts/eval_three_seeds.sh --split eval --preds artifacts/preds/model.jsonl"
+  eval_data: "REPLACE_HF_USER/halo-cc-opd-if"
+  post: ""
+
+partner:
+  used: "Modal/HF Jobs for training; Lovable/HF Space for writeup"
+  url: ""
+  video: ""
+
+final_review: false
+trajectories: []
+builds_on:
+- "Zheng et al. 2026 CC-OPD https://aclanthology.org/2026.emnlp-main.1037/"
+- "whitecircle/halo@v1.3.0"
+- "Qwen/Qwen2.5-1.5B-Instruct"
+- "Qwen/Qwen2.5-7B-Instruct"
+writeup: ""
+artifacts: []
+agents: []
+notes: >
+  Offline approximation of token-level CC-OPD: LOO deltas are summed and clipped
+  per token, then aggregated to a sequence reward for Halo offline GRPO.
+limitations: >
+  Not a full online PPO CC-OPD trainer inside Halo. Sequence aggregation loses
+  some token-level credit assignment vs the paper. Synthetic constraints are
+  IFEval-style, not the gated MulDimIF corpus.
+extra:
+  model: "Qwen/Qwen2.5-1.5B-Instruct"
