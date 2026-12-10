@@ -63,16 +63,30 @@ def completion_reward(
     return counterfactual_score + constraint_weight * frac_satisfied
 
 
-def _response_token_logps(model, prompt_ids: torch.Tensor, response_ids: torch.Tensor) -> list[float]:
-    """Forced-score ``response_ids`` after ``prompt_ids``; returns one log-prob per response token."""
-    full_ids = torch.cat([prompt_ids, response_ids], dim=1)
+def _response_token_logps_batch(
+    model,
+    prompt_ids: torch.Tensor,
+    responses: list[torch.Tensor],
+    pad_id: int,
+) -> list[list[float]]:
+    """Forced-score a batch of completions after one prompt; one log-prob list per completion.
+
+    Responses are right-padded to the longest; positions beyond each response's true length
+    are sliced off, so padding never leaks into the returned log-probs.
+    """
+    max_len = max(r.shape[0] for r in responses)
+    padded = torch.full((len(responses), max_len), pad_id, dtype=torch.long, device=prompt_ids.device)
+    lengths = []
+    for i, resp in enumerate(responses):
+        padded[i, : resp.shape[0]] = resp
+        lengths.append(resp.shape[0])
+    full_ids = torch.cat([prompt_ids.expand(len(responses), -1), padded], dim=1)
     prompt_len = prompt_ids.shape[1]
-    resp_len = response_ids.shape[1]
     logits = model(input_ids=full_ids).logits
-    resp_logits = logits[:, prompt_len - 1 : prompt_len + resp_len - 1, :]
+    resp_logits = logits[:, prompt_len - 1 : prompt_len - 1 + max_len, :]
     log_probs = F.log_softmax(resp_logits.float(), dim=-1)
-    token_logps = log_probs.gather(-1, response_ids.unsqueeze(-1)).squeeze(-1)
-    return token_logps.squeeze(0).tolist()
+    gathered = log_probs.gather(-1, padded.unsqueeze(-1)).squeeze(-1)  # [B, max_len]
+    return [gathered[i, : lengths[i]].tolist() for i in range(len(responses))]
 
 
 def _render_prompt(tokenizer, instruction: str) -> str:
@@ -144,28 +158,39 @@ def build_group_row(
         device=device,
     )
 
-    scored: list[tuple[str, float]] = []
+    responses: list[tuple[str, torch.Tensor]] = []
     for completion in completions:
         if not completion:
             continue
-        response_ids = tokenizer(completion, return_tensors="pt", add_special_tokens=False)["input_ids"].to(device)
+        response_ids = tokenizer(completion, return_tensors="pt", add_special_tokens=False)["input_ids"]
         if response_ids.shape[1] == 0:
             continue
-        with torch.no_grad():
-            full_logps = _response_token_logps(model, full_prompt_ids, response_ids)
-            loo_logps = [_response_token_logps(model, ids, response_ids) for ids in loo_prompt_ids]
+        responses.append((completion, response_ids.squeeze(0).to(device)))
+    if not responses:
+        return None
+
+    pad_id = tokenizer.pad_token_id if tokenizer.pad_token_id is not None else tokenizer.eos_token_id
+    with torch.no_grad():
+        # One batched forward per prompt (full + each LOO) over the whole group.
+        full_logps_list = _response_token_logps_batch(model, full_prompt_ids, [r for _, r in responses], pad_id)
+        loo_per_prompt = [
+            _response_token_logps_batch(model, ids, [r for _, r in responses], pad_id) for ids in loo_prompt_ids
+        ]
+    # loo_per_prompt[j][i] = logps of completion i under LOO prompt j -> regroup per completion.
+    loo_logps_list = [[loo_per_prompt[j][i] for j in range(len(loo_prompt_ids))] for i in range(len(responses))]
+
+    scored: list[tuple[str, float]] = []
+    for i, (completion, _) in enumerate(responses):
         _, frac = verify_all_constraints(completion, example.constraints)
         reward = completion_reward(
-            full_logps,
-            loo_logps,
+            full_logps_list[i],
+            loo_logps_list[i],
             frac_satisfied=frac,
             lam=lam,
             clip_c=clip_c,
             constraint_weight=constraint_weight,
         )
         scored.append((completion, reward))
-    if not scored:
-        return None
     return {
         "prompt": [{"role": "user", "content": full_inst}],
         "completions": [[{"role": "assistant", "content": text}] for text, _ in scored],
@@ -173,30 +198,35 @@ def build_group_row(
     }
 
 
+def _validate_row(row: dict) -> None:
+    """Refuse anything off Halo's offline-GRPO schema before it reaches the trainer."""
+    prompt = row["prompt"]
+    if not (
+        isinstance(prompt, list)
+        and prompt
+        and all(isinstance(m, dict) and m.get("role") and m.get("content") for m in prompt)
+    ):
+        raise ValueError("offline GRPO 'prompt' must be a non-empty message list, got a plain string")
+    completions = row["completions"]
+    if not (
+        isinstance(completions, list)
+        and completions
+        and all(isinstance(c, list) and c and isinstance(c[0], dict) for c in completions)
+    ):
+        raise ValueError("offline GRPO 'completions' must be a non-empty list of message lists")
+    rewards = row["rewards"]
+    if len(completions) != len(rewards):
+        raise ValueError(f"row has {len(completions)} completions but {len(rewards)} rewards")
+    if not all(isinstance(r, (int, float)) for r in rewards):
+        raise ValueError("offline GRPO 'rewards' must be a list of numbers")
+
+
 def write_jsonl(rows: list[dict], path: Path) -> None:
-    """Write offline-GRPO rows, refusing anything off Halo's schema before it reaches the trainer."""
+    """Write offline-GRPO rows, validating each against Halo's schema first."""
     path.parent.mkdir(parents=True, exist_ok=True)
     with path.open("w", encoding="utf-8") as fh:
         for row in rows:
-            prompt = row["prompt"]
-            if not (
-                isinstance(prompt, list)
-                and prompt
-                and all(isinstance(m, dict) and m.get("role") and m.get("content") for m in prompt)
-            ):
-                raise ValueError("offline GRPO 'prompt' must be a non-empty message list, got a plain string")
-            completions = row["completions"]
-            if not (
-                isinstance(completions, list)
-                and completions
-                and all(isinstance(c, list) and c and isinstance(c[0], dict) for c in completions)
-            ):
-                raise ValueError("offline GRPO 'completions' must be a non-empty list of message lists")
-            rewards = row["rewards"]
-            if len(completions) != len(rewards):
-                raise ValueError(f"row has {len(completions)} completions but {len(rewards)} rewards")
-            if not all(isinstance(r, (int, float)) for r in rewards):
-                raise ValueError("offline GRPO 'rewards' must be a list of numbers")
+            _validate_row(row)
             fh.write(json.dumps(row, ensure_ascii=False) + "\n")
 
 
@@ -268,18 +298,22 @@ def main() -> None:
         flush=True,
     )
 
-    train_rows = []
-    for i, ex in enumerate(train_examples):
-        row = build_group_row(
-            model, tokenizer, ex,
-            group_size=args.group_size, max_new_tokens=args.max_new_tokens, temperature=args.temperature,
-            lam=args.lam, clip_c=args.clip_c, constraint_weight=args.constraint_weight, device=device,
-        )
-        if row is not None:
-            train_rows.append(row)
-        print(f"train prompt {i + 1}/{len(train_examples)}", flush=True)
-
-    write_jsonl(train_rows, args.output_dir / "train.jsonl")
+    # Stream rows to disk as they are scored so a Modal timeout keeps the progress made so far.
+    train_path = args.output_dir / "train.jsonl"
+    train_rows = 0
+    with train_path.open("w", encoding="utf-8") as fh:
+        for i, ex in enumerate(train_examples):
+            row = build_group_row(
+                model, tokenizer, ex,
+                group_size=args.group_size, max_new_tokens=args.max_new_tokens, temperature=args.temperature,
+                lam=args.lam, clip_c=args.clip_c, constraint_weight=args.constraint_weight, device=device,
+            )
+            if row is not None:
+                _validate_row(row)
+                fh.write(json.dumps(row, ensure_ascii=False) + "\n")
+                fh.flush()
+                train_rows += 1
+            print(f"train prompt {i + 1}/{len(train_examples)} (rows={train_rows})", flush=True)
     fresh = {
         "model": args.model_name_or_path,
         "seed": args.seed + 9999,
@@ -289,7 +323,7 @@ def main() -> None:
     print(
         json.dumps(
             {
-                "train_groups": len(train_rows),
+                "train_groups": train_rows,
                 "train_examples": len(train_examples),
                 "fresh_eval": len(fresh_examples),
                 "ifeval_eval_exported": len(ifeval_items),

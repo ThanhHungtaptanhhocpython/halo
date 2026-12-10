@@ -98,7 +98,7 @@ def run_self_cc_opd(
 
 
 @app.function(image=image, gpu=_GPU, volumes={"/mnt/halo": volume},
-              secrets=[modal.Secret.from_name("huggingface-secret")], timeout=14400)
+              secrets=[modal.Secret.from_name("huggingface-secret")], timeout=21600)
 def prepare_data(
     model_id: str = "Qwen/Qwen3-4B-Instruct-2507",
     num_if_prompts: int = 1200,
