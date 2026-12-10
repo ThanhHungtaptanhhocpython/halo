@@ -67,6 +67,38 @@ def _run_stage(name: str, cmd: list[str]) -> None:
         raise RuntimeError(f"stage {name} failed with exit code {proc.returncode}")
 
 
+def _push_artifacts() -> dict:
+    """Push the trained adapter and all data/eval artifacts to HF Hub (needs the HF_TOKEN secret).
+
+    Model repo gets the newest checkpoint-* (LoRA adapter) plus the eval metrics and report;
+    the dataset repo gets the full data dir (train.jsonl, fresh_eval.json, ifeval_eval.json,
+    eval_base/eval_adapter.json) and the report. Repos are private until the final submission.
+    """
+    from huggingface_hub import HfApi
+
+    token = os.environ.get("HF_TOKEN")
+    if not token:
+        return {"skipped": "HF_TOKEN secret not set on the Space"}
+    api = HfApi(token=token)
+    model_repo = "ThanhHung2234/ccopd-qwen3-4b-a100-adapter"
+    data_repo = "ThanhHung2234/ccopd-hf-trial-data"
+    api.create_repo(model_repo, repo_type="model", private=True, exist_ok=True)
+    api.create_repo(data_repo, repo_type="dataset", private=True, exist_ok=True)
+
+    checkpoints = sorted(OUT.glob("checkpoint-*"), key=lambda p: int(p.name.split("-")[-1]))
+    src = checkpoints[-1] if checkpoints else OUT
+    api.upload_folder(repo_id=model_repo, repo_type="model", folder_path=str(src))
+    for name in ("eval_base.json", "eval_adapter.json"):
+        path = DATA / name
+        if path.exists():
+            api.upload_file(path_or_file_obj=str(path), path_in_repo=name, repo_id=model_repo, repo_type="model")
+    if REPORT.exists():
+        api.upload_file(path_or_file_obj=str(REPORT), path_in_repo="report.json", repo_id=model_repo, repo_type="model")
+        api.upload_file(path_or_file_obj=str(REPORT), path_in_repo="report.json", repo_id=data_repo, repo_type="dataset")
+    api.upload_folder(repo_id=data_repo, repo_type="dataset", folder_path=str(DATA))
+    return {"model_repo": model_repo, "data_repo": data_repo, "checkpoint": str(src)}
+
+
 def pipeline() -> None:
     report = _load_report()
     report["model"] = MODEL
@@ -116,6 +148,11 @@ def pipeline() -> None:
     )
 
     report = _load_report()
+    try:
+        report["push"] = _push_artifacts()
+    except Exception as exc:  # never fail the trial because the artifact push did
+        report["push"] = {"error": repr(exc)}
+    _save_report(report)
     for fname in ("eval_base.json", "eval_adapter.json"):
         path = DATA / fname
         if path.exists():
