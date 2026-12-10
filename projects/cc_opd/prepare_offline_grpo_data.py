@@ -247,6 +247,8 @@ def main() -> None:
     parser.add_argument("--num_fresh_eval", type=int, default=40)
     parser.add_argument("--group_size", type=int, default=8)
     parser.add_argument("--max_new_tokens", type=int, default=192)
+    parser.add_argument("--max_prompt_tokens", type=int, default=1024,
+                        help="skip train prompts whose rendered chat prompt exceeds this many tokens")
     parser.add_argument("--temperature", type=float, default=0.8)
     parser.add_argument("--lam", type=float, default=2.0)
     parser.add_argument("--clip_c", type=float, default=5.0)
@@ -298,22 +300,38 @@ def main() -> None:
         flush=True,
     )
 
-    # Stream rows to disk as they are scored so a Modal timeout keeps the progress made so far.
+    # Stream rows to disk as they are scored so a timeout keeps the progress made so far.
+    # A single pathological prompt (tokenizer error, OOM) must never kill hours of work:
+    # prompts over --max_prompt_tokens are skipped up front, and any per-prompt error is
+    # logged and skipped.
     train_path = args.output_dir / "train.jsonl"
     train_rows = 0
+    skipped_long = 0
+    errored = 0
     with train_path.open("w", encoding="utf-8") as fh:
         for i, ex in enumerate(train_examples):
-            row = build_group_row(
-                model, tokenizer, ex,
-                group_size=args.group_size, max_new_tokens=args.max_new_tokens, temperature=args.temperature,
-                lam=args.lam, clip_c=args.clip_c, constraint_weight=args.constraint_weight, device=device,
-            )
+            full_inst, _ = example_loo_prompts(ex)
+            if len(tokenizer(_render_prompt(tokenizer, full_inst))["input_ids"]) > args.max_prompt_tokens:
+                skipped_long += 1
+                print(f"train prompt {i + 1}/{len(train_examples)} skipped (too long)", flush=True)
+                continue
+            try:
+                row = build_group_row(
+                    model, tokenizer, ex,
+                    group_size=args.group_size, max_new_tokens=args.max_new_tokens, temperature=args.temperature,
+                    lam=args.lam, clip_c=args.clip_c, constraint_weight=args.constraint_weight, device=device,
+                )
+            except Exception as exc:
+                errored += 1
+                print(f"train prompt {i + 1}/{len(train_examples)} ERROR {exc!r} — skipped", flush=True)
+                continue
             if row is not None:
                 _validate_row(row)
                 fh.write(json.dumps(row, ensure_ascii=False) + "\n")
                 fh.flush()
                 train_rows += 1
             print(f"train prompt {i + 1}/{len(train_examples)} (rows={train_rows})", flush=True)
+    print(json.dumps({"skipped_long_prompt": skipped_long, "errored_prompts": errored}), flush=True)
     fresh = {
         "model": args.model_name_or_path,
         "seed": args.seed + 9999,
@@ -325,6 +343,8 @@ def main() -> None:
             {
                 "train_groups": train_rows,
                 "train_examples": len(train_examples),
+                "skipped_long_prompt": skipped_long,
+                "errored_prompts": errored,
                 "fresh_eval": len(fresh_examples),
                 "ifeval_eval_exported": len(ifeval_items),
             },

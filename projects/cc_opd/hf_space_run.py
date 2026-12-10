@@ -45,6 +45,27 @@ def _save_report(report: dict) -> None:
     REPORT.write_text(json.dumps(report, indent=2, ensure_ascii=False), encoding="utf-8")
 
 
+def _push_report() -> None:
+    """Push the current report to the Hub so stage logs survive even a container restart/sleep."""
+    token = os.environ.get("HF_TOKEN")
+    if not token or not REPORT.exists():
+        return
+    try:
+        from huggingface_hub import HfApi
+
+        api = HfApi(token=token)
+        for repo_id, repo_type in (
+            ("ThanhHung2234/ccopd-hf-trial-data", "dataset"),
+            ("ThanhHung2234/ccopd-qwen3-4b-a100-adapter", "model"),
+        ):
+            api.create_repo(repo_id, repo_type=repo_type, private=True, exist_ok=True)
+            api.upload_file(
+                path_or_file_obj=str(REPORT), path_in_repo="report.json", repo_id=repo_id, repo_type=repo_type
+            )
+    except Exception as exc:
+        print(f"report push failed (non-fatal): {exc!r}", flush=True)
+
+
 def _run_stage(name: str, cmd: list[str]) -> None:
     print(f"=== STAGE {name}: {' '.join(shlex.quote(c) for c in cmd)}", flush=True)
     t0 = time.time()
@@ -60,10 +81,12 @@ def _run_stage(name: str, cmd: list[str]) -> None:
     report.setdefault("stages", []).append(entry)
     report["updated_unix"] = time.time()
     _save_report(report)
+    _push_report()  # persist progress after every stage, success or failure
     print(f"=== STAGE {name} rc={proc.returncode} in {entry['seconds']}s", flush=True)
     if proc.returncode != 0:
         report["failed_stage"] = name
         _save_report(report)
+        _push_report()
         raise RuntimeError(f"stage {name} failed with exit code {proc.returncode}")
 
 
@@ -175,6 +198,19 @@ class _Handler(BaseHTTPRequestHandler):
         pass
 
 
+def _pipeline_safe() -> None:
+    try:
+        pipeline()
+    except Exception:
+        import traceback
+
+        report = _load_report()
+        report["fatal"] = traceback.format_exc()[-4000:]
+        _save_report(report)
+        _push_report()
+        print("=== PIPELINE FATAL ===\n" + report["fatal"], flush=True)
+
+
 if __name__ == "__main__":
-    threading.Thread(target=pipeline, daemon=True).start()
+    threading.Thread(target=_pipeline_safe, daemon=True).start()
     HTTPServer(("0.0.0.0", 7860), _Handler).serve_forever()
