@@ -14,10 +14,19 @@ if str(THIS_DIR) not in sys.path:
 from constraints import (
     ConstraintSpec,
     build_loo_prompts,
+    example_loo_prompts,
     generate_multi_constraint_dataset,
     verify_all_constraints,
     verify_constraint,
 )
+from if_data import (
+    export_ifeval_json,
+    ifeval_filter_set,
+    normalize_text,
+    parse_if_multi_row,
+    select_if_examples,
+)
+from ifeval_verifiers import verify_instruction, verify_instruction_list
 from scoring import clip_counterfactual_shift, compute_cc_opd_rewards_list, compute_counterfactual_shifts
 
 
@@ -153,12 +162,173 @@ def test_fresh_eval_roundtrip() -> None:
     assert all(tuple(specs) == ds[i].constraints for (q, specs), i in zip(loaded, range(5)))
 
 
+def _mock_if_row(base: str, constraints: list[str], ids: list[str] | None = None, kws: list | None = None) -> dict:
+    """Build a mock allenai/IF_multi_constraints_upto5 row (schema verified on the live dataset)."""
+    instruction = base + "\n\n" + "\n".join(constraints) if constraints else base
+    ids = ids if ids is not None else [f"mock:id{i}" for i in range(len(constraints))]
+    kws = kws if kws is not None else [{} for _ in constraints]
+    ground_truth = repr([{"instruction_id": ids, "kwargs": kws}])
+    return {
+        "key": "mock/" + normalize_text(base)[:40],
+        "messages": [{"role": "user", "content": instruction}],
+        "ground_truth": ground_truth,
+        "dataset": "ifeval",
+        "constraint_type": "multi",
+        "constraint": "\t".join(constraints),
+    }
+
+
+def test_if_multi_row_parse_and_loo() -> None:
+    from if_data import parsed_to_example
+
+    row = _mock_if_row(
+        "Write a poem about cats.",
+        ["The poem must have exactly 4 lines.", "Do not use the word 'dog'."],
+        ids=["length_constraints:number_sentences", "keywords:forbidden_words"],
+        kws=[{"num_sentences": 4, "relation": "at least"}, {"forbidden_words": ["dog"]}],
+    )
+    parsed = parse_if_multi_row(row)
+    assert parsed["instruction"].startswith("Write a poem about cats.")
+    assert len(parsed["constraints"]) == 2
+    assert parsed["base_prompt"] == "Write a poem about cats."
+    assert parsed["instruction_ids"] == ["length_constraints:number_sentences", "keywords:forbidden_words"]
+
+    ex = parsed_to_example(parsed, 0)
+    assert ex.instruction == parsed["instruction"]
+    assert all(c.kind == "ifeval" for c in ex.constraints)
+    assert ex.constraints[0].value == {
+        "instruction_id": "length_constraints:number_sentences",
+        "kwargs": {"num_sentences": 4, "relation": "at least"},
+    }
+
+    full, loos = example_loo_prompts(ex)
+    assert full == parsed["instruction"]
+    assert len(loos) == 2
+    assert "exactly 4 lines" not in loos[0] and "word 'dog'" in loos[0]
+    assert "word 'dog'" not in loos[1] and "exactly 4 lines" in loos[1]
+    # every clause appears exactly once in the full prompt, so removal is unambiguous
+    for c in parsed["constraints"]:
+        assert full.count(c) == 1
+
+
+def test_ifeval_overlap_filter() -> None:
+    ifeval_items = [{"key": 1, "prompt": "Write a poem about cats.", "instruction_id_list": [], "kwargs": []}]
+    norm = ifeval_filter_set(ifeval_items)
+    rows = [
+        _mock_if_row("Write a poem about cats.", ["Must rhyme.", "At most 20 words."]),  # overlaps IFEval base
+        _mock_if_row("Explain gravity.", ["At most 30 words."]),  # only 1 constraint
+        _mock_if_row("Describe rain.", ["Use exactly 3 bullets.", "Include the word 'cloud'."]),  # kept
+        _mock_if_row("Describe rain.", ["Use exactly 3 bullets.", "Include the word 'cloud'."]),  # duplicate
+    ]
+    examples, stats = select_if_examples(rows, num=10, seed=0, ifeval_norm=norm)
+    assert stats["total_rows"] == 4
+    assert stats["dropped_ifeval_overlap"] == 1
+    assert stats["dropped_constraint_count"] == 1
+    assert stats["dropped_duplicate"] == 1
+    assert stats["kept"] == 1
+    assert len(examples) == 1 and examples[0].query.startswith("Describe rain.")
+
+
+def test_ifeval_verifiers() -> None:
+    assert verify_instruction("hello world", "punctuation:no_comma") is True
+    assert verify_instruction("a, b", "punctuation:no_comma") is False
+    assert verify_instruction("one two three", "length_constraints:number_words", {"num_words": 3, "relation": "at least"}) is True
+    assert verify_instruction("one two", "length_constraints:number_words", {"num_words": 3, "relation": "at least"}) is False
+    assert verify_instruction("one two", "length_constraints:number_words", {"num_words": 3, "relation": "less than"}) is True
+    assert verify_instruction("a cat", "keywords:forbidden_words", {"forbidden_words": ["dog"]}) is True
+    assert verify_instruction("a dog", "keywords:forbidden_words", {"forbidden_words": ["dog"]}) is False
+    assert verify_instruction("cats are great", "keywords:existence", {"keyword": "cats"}) is True
+    assert verify_instruction("cats cats", "keywords:frequency", {"keyword": "cats", "frequency": 2, "relation": "at least"}) is True
+    assert verify_instruction("banana", "keywords:letter_frequency", {"letter": "a", "let_count": 2, "relation": "at least"}) is True
+    assert verify_instruction('{"a": 1}', "detectable_format:json_format") is True
+    assert verify_instruction("not json", "detectable_format:json_format") is False
+    assert verify_instruction('"quoted"', "startend:quotation") is True
+    assert verify_instruction("not quoted", "startend:quotation") is False
+    assert verify_instruction("it ends with THE END", "startend:end_checker", {"end_phrase": "the end"}) is True
+    assert verify_instruction("all lowercase here", "change_case:english_lowercase") is True
+    assert verify_instruction("has Upper", "change_case:english_lowercase") is False
+    assert verify_instruction("ALL CAPS ONLY", "change_case:english_capital") is True
+    assert verify_instruction("Mixed case", "change_case:english_capital") is False
+    assert verify_instruction("I AM HERE", "change_case:capital_word_frequency", {"capital_frequency": 2, "capital_relation": "at least"}) is True
+    assert verify_instruction("- one\n- two", "detectable_format:number_bullet_lists", {"num_bullets": 2}) is True
+    assert verify_instruction("*a* and *b*", "detectable_format:number_highlighted_sections", {"num_highlights": 2}) is True
+    assert verify_instruction("[name] on [date]", "detectable_content:number_placeholders", {"num_placeholders": 2}) is True
+    assert verify_instruction("body\nPostscript: note", "detectable_content:postscript", {"postscript_marker": "Postscript:"}) is True
+    assert verify_instruction("<<My Title>>\nbody", "detectable_format:title") is True
+    assert verify_instruction("yes******no", "combination:two_responses") is True
+    assert verify_instruction("Repeat me. and more", "combination:repeat_prompt", {"prompt_to_repeat": "Repeat me."}) is True
+    assert verify_instruction("intro Section 1 body Section 2 end", "detectable_format:multiple_sections", {"section_spliter": "Section", "num_sections": 2}) is True
+    assert verify_instruction("Para one.\n\nSecond para", "length_constraints:nth_paragraph_first_word", {"nth_paragraph": 2, "first_word": "second"}) is True
+    assert verify_instruction("a\n\nb", "length_constraints:number_paragraphs", {"num_paragraphs": 2}) is True
+    assert verify_instruction("One. Two.", "length_constraints:number_sentences", {"num_sentences": 2, "relation": "at least"}) is True
+    assert verify_instruction("My answer is yes.", "detectable_format:constrained_response") is True
+    # language heuristic
+    assert verify_instruction("hello world", "language:response_language", {"language": "en"}) is True
+    assert verify_instruction("你好世界", "language:response_language", {"language": "en"}) is False
+    assert verify_instruction("你好世界", "language:response_language", {"language": "zh"}) is True
+    assert verify_instruction("totally unknown", "some:unknown_id") is None
+
+    all_ok, frac, details = verify_instruction_list("a, b", ["punctuation:no_comma", "length_constraints:number_words"], [{}, {"num_words": 2, "relation": "at least"}])
+    assert all_ok is False and details["punctuation:no_comma"] is False and details["length_constraints:number_words"] is True
+    assert 0.0 <= frac <= 1.0
+
+    # constraints.py dispatches kind="ifeval" to these verifiers
+    spec = ConstraintSpec("ifeval", {"instruction_id": "punctuation:no_comma", "kwargs": {}}, "clause")
+    assert verify_constraint("abc", spec) is True
+    assert verify_constraint("a,b", spec) is False
+    neutral = ConstraintSpec("ifeval", {"instruction_id": None, "kwargs": {}}, "clause")
+    assert verify_constraint("anything", neutral) is True
+
+
+def test_ifeval_export_and_eval_loader() -> None:
+    import tempfile
+
+    from eval_cc_opd import _load_ifeval_items
+
+    items = [
+        {"key": 1, "prompt": "Say hi.", "instruction_id_list": ["punctuation:no_comma"], "kwargs": [{}]},
+        {"key": 2, "prompt": "Say bye.", "instruction_id_list": ["startend:quotation"], "kwargs": [{}]},
+    ]
+    with tempfile.TemporaryDirectory() as tmp:
+        path = Path(tmp) / "ifeval_eval.json"
+        export_ifeval_json(items, path, model="m")
+        loaded = _load_ifeval_items(path)
+    assert len(loaded) == 2
+    assert loaded[0] == ("Say hi.", ["punctuation:no_comma"], [{}])
+    assert loaded[1][1] == ["startend:quotation"]
+
+
+def test_select_if_examples_from_local_jsonl(tmp_rows: list[dict] | None = None) -> None:
+    import tempfile
+
+    from if_data import load_raw_if_multi_rows
+
+    rows = [
+        _mock_if_row("Alpha task.", ["Do A.", "Do B."]),
+        _mock_if_row("Beta task.", ["Do C.", "Do D.", "Do E."]),
+        _mock_if_row("Gamma task.", ["Only one."]),
+    ]
+    with tempfile.TemporaryDirectory() as tmp:
+        path = Path(tmp) / "if_rows.jsonl"
+        path.write_text("\n".join(json.dumps(r) for r in rows), encoding="utf-8")
+        loaded = load_raw_if_multi_rows(str(path))
+    assert len(loaded) == 3
+    examples, stats = select_if_examples(loaded, num=5, seed=3, ifeval_norm=set())
+    assert stats["kept"] == 2 and stats["dropped_constraint_count"] == 1
+    assert all(2 <= len(ex.constraints) <= 5 for ex in examples)
+
+
 def main() -> None:
     test_build_loo_prompts()
     test_cc_opd_reward_math()
     test_verifiers_and_dataset()
     test_completion_reward_aggregation()
     test_fresh_eval_roundtrip()
+    test_if_multi_row_parse_and_loo()
+    test_ifeval_overlap_filter()
+    test_ifeval_verifiers()
+    test_ifeval_export_and_eval_loader()
+    test_select_if_examples_from_local_jsonl()
     print("ALL_CC_OPD_CPU_TESTS_PASSED")
 
 

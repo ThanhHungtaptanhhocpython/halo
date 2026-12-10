@@ -20,13 +20,19 @@ class MultiConstraintExample:
     id: str
     query: str
     constraints: tuple[ConstraintSpec, ...]
+    # When set (e.g. rows from allenai/IF_multi_constraints_upto5), this is the verbatim full
+    # instruction text and LOO prompts are built by removing one clause substring from it.
+    instruction: str | None = None
 
     def to_dict(self) -> dict:
-        return {
+        out = {
             "id": self.id,
             "query": self.query,
             "constraints": [asdict(c) for c in self.constraints],
         }
+        if self.instruction is not None:
+            out["instruction"] = self.instruction
+        return out
 
 
 def build_instruction(query: str, constraints: tuple[ConstraintSpec, ...] | list[ConstraintSpec]) -> str:
@@ -48,6 +54,26 @@ def build_loo_prompts(
         for i in range(len(constraints))
     ]
     return full_prompt, loo_prompts
+
+
+def example_loo_prompts(example: MultiConstraintExample) -> tuple[str, list[str]]:
+    """``(full_prompt, [loo_i])`` for an example, editing the verbatim instruction when present.
+
+    For synthetic examples the full instruction is rebuilt from query + clauses; for real-data
+    examples (``instruction`` set) the full text is used as-is and ``loo_i`` removes exactly the
+    i-th clause substring once, so the remaining constraints stay verbatim.
+    """
+    if example.instruction is not None:
+        full = example.instruction
+        loos = []
+        for i, clause in enumerate(example.constraints):
+            if clause.clause in full:
+                loos.append(full.replace(clause.clause, "", 1))
+            else:
+                others = [c for j, c in enumerate(example.constraints) if j != i]
+                loos.append(build_instruction(example.query, others))
+        return full, loos
+    return build_loo_prompts(example.query, example.constraints)
 
 
 def _word_count(text: str) -> int:
@@ -80,6 +106,19 @@ def verify_constraint(response: str, spec: ConstraintSpec) -> bool:
         except (json.JSONDecodeError, TypeError):
             return False
         return isinstance(parsed, dict)
+    if spec.kind == "ifeval":
+        # Real-data constraint from allenai/IF_multi_constraints_upto5: score it with the
+        # pure-Python IFEval verifier. value = {"instruction_id": str|None, "kwargs": dict}.
+        from ifeval_verifiers import verify_instruction  # lazy: same directory, stdlib only
+
+        payload = spec.value
+        if not isinstance(payload, dict):
+            raise ValueError(f"ifeval constraint value must be a dict, got {type(payload)!r}")
+        instruction_id = payload.get("instruction_id")
+        if instruction_id is None:
+            return True  # no aligned ground truth: neutral, never penalizes the reward
+        result = verify_instruction(response, str(instruction_id), payload.get("kwargs") or {})
+        return True if result is None else result
     raise ValueError(f"Unsupported constraint kind: {spec.kind!r}")
 
 

@@ -98,16 +98,24 @@ def run_self_cc_opd(
 
 
 @app.function(image=image, gpu=_GPU, volumes={"/mnt/halo": volume},
-              secrets=[modal.Secret.from_name("huggingface-secret")], timeout=7200)
+              secrets=[modal.Secret.from_name("huggingface-secret")], timeout=14400)
 def prepare_data(
     model_id: str = "Qwen/Qwen3-4B-Instruct-2507",
-    num_train_prompts: int = 64,
+    num_if_prompts: int = 1200,
+    num_synthetic_prompts: int = 400,
     num_fresh_eval: int = 40,
     group_size: int = 8,
     max_new_tokens: int = 192,
     seed: int = 42,
+    if_source: str = "allenai/IF_multi_constraints_upto5",
+    ifeval_source: str = "google/IFEval",
 ) -> dict:
-    """Roll and score the offline-GRPO groups (counterfactual + verifier rewards) with the frozen base."""
+    """Roll and score the offline-GRPO groups (counterfactual + verifier rewards) with the frozen base.
+
+    Train prompts mix allenai/IF_multi_constraints_upto5 (2-5 constraints, 100% IFEval-overlap
+    filtered) with the synthetic generator in constraints.py; google/IFEval is exported to
+    ifeval_eval.json for the tokenless eval.
+    """
     _makedirs()
     out_dir = DATA_DIR
     _run(
@@ -116,11 +124,14 @@ def prepare_data(
             "/workspace/projects/cc_opd/prepare_offline_grpo_data.py",
             "--model_name_or_path", model_id,
             "--output_dir", str(out_dir),
-            "--num_train_prompts", str(num_train_prompts),
+            "--num_if_prompts", str(num_if_prompts),
+            "--num_synthetic_prompts", str(num_synthetic_prompts),
             "--num_fresh_eval", str(num_fresh_eval),
             "--group_size", str(group_size),
             "--max_new_tokens", str(max_new_tokens),
             "--seed", str(seed),
+            "--if_source", if_source,
+            "--ifeval_source", ifeval_source,
         ]
     )
     summary = json.loads((out_dir / "fresh_eval.json").read_text(encoding="utf-8"))
@@ -193,6 +204,8 @@ def evaluate(
         "--max_new_tokens", str(max_new_tokens),
         "--output_json", str(DATA_DIR / ("eval_adapter.json" if target else "eval_base.json")),
     ]
+    if (DATA_DIR / "ifeval_eval.json").exists():
+        cmd += ["--ifeval_json", str(DATA_DIR / "ifeval_eval.json")]
     if target:
         cmd += ["--adapter_path", target]
     _run(cmd)
@@ -278,19 +291,25 @@ def tokcheck(model_id: str = "Qwen/Qwen3-0.6B") -> None:
 @app.local_entrypoint()
 def prep(
     model_id: str = "Qwen/Qwen3-4B-Instruct-2507",
-    num_train_prompts: int = 64,
+    num_if_prompts: int = 1200,
+    num_synthetic_prompts: int = 400,
     num_fresh_eval: int = 40,
     group_size: int = 8,
     max_new_tokens: int = 192,
     seed: int = 42,
+    if_source: str = "allenai/IF_multi_constraints_upto5",
+    ifeval_source: str = "google/IFEval",
 ) -> None:
     summary = prepare_data.remote(
         model_id=model_id,
-        num_train_prompts=num_train_prompts,
+        num_if_prompts=num_if_prompts,
+        num_synthetic_prompts=num_synthetic_prompts,
         num_fresh_eval=num_fresh_eval,
         group_size=group_size,
         max_new_tokens=max_new_tokens,
         seed=seed,
+        if_source=if_source,
+        ifeval_source=ifeval_source,
     )
     print("\n=== CC-OPD DATA PREP ===")
     print(json.dumps(summary, indent=2, ensure_ascii=False))

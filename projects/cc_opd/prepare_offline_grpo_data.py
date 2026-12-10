@@ -27,10 +27,16 @@ if str(THIS_DIR) not in sys.path:
 
 from constraints import (  # noqa: E402
     MultiConstraintExample,
-    build_instruction,
-    build_loo_prompts,
+    example_loo_prompts,
     generate_multi_constraint_dataset,
     verify_all_constraints,
+)
+from if_data import (  # noqa: E402
+    export_ifeval_json,
+    ifeval_filter_set,
+    load_ifeval_items,
+    load_raw_if_multi_rows,
+    select_if_examples,
 )
 from scoring import clip_counterfactual_shift, compute_counterfactual_shifts  # noqa: E402
 
@@ -120,7 +126,7 @@ def build_group_row(
     message list, each completion a one-turn assistant message list, ``rewards`` a parallel float
     list. The rendered chat text is only used in memory, for rolling and forced teacher scoring.
     """
-    full_inst, loo_insts = build_loo_prompts(example.query, example.constraints)
+    full_inst, loo_insts = example_loo_prompts(example)
     full_prompt_text = _render_prompt(tokenizer, full_inst)
     loo_prompt_ids = [
         tokenizer(_render_prompt(tokenizer, lp), return_tensors="pt")["input_ids"].to(device)
@@ -198,7 +204,16 @@ def main() -> None:
     parser = argparse.ArgumentParser(description="Prepare the CC-OPD offline-GRPO dataset.")
     parser.add_argument("--model_name_or_path", type=str, default="Qwen/Qwen3-4B-Instruct-2507")
     parser.add_argument("--output_dir", type=Path, default=Path("/tmp/cc_opd_data"))
-    parser.add_argument("--num_train_prompts", type=int, default=64)
+    parser.add_argument("--num_synthetic_prompts", type=int, default=400,
+                        help="prompts from constraints.py's generator")
+    parser.add_argument("--num_if_prompts", type=int, default=1200,
+                        help="prompts sampled from --if_source (2-5 constraints, IFEval-overlap filtered)")
+    parser.add_argument("--if_source", type=str, default="allenai/IF_multi_constraints_upto5",
+                        help="HF dataset id or local .jsonl of raw IF_multi_constraints rows")
+    parser.add_argument("--ifeval_source", type=str, default="google/IFEval",
+                        help="HF dataset id or local .jsonl used for the overlap filter and the eval export")
+    parser.add_argument("--if_min_constraints", type=int, default=2)
+    parser.add_argument("--if_max_constraints", type=int, default=5)
     parser.add_argument("--num_fresh_eval", type=int, default=40)
     parser.add_argument("--group_size", type=int, default=8)
     parser.add_argument("--max_new_tokens", type=int, default=192)
@@ -219,8 +234,39 @@ def main() -> None:
     model = AutoModelForCausalLM.from_pretrained(args.model_name_or_path, torch_dtype=dtype).to(device)
     model.eval()
 
-    train_examples = generate_multi_constraint_dataset(args.num_train_prompts, seed=args.seed)
+    # Real multi-constraint prompts from allenai/IF_multi_constraints_upto5, with a hard
+    # filter removing 100% of prompts that overlap google/IFEval (full instruction or base
+    # prompt, normalized), plus the synthetic generator from constraints.py.
+    ifeval_items = load_ifeval_items(args.ifeval_source)
+    ifeval_norm = ifeval_filter_set(ifeval_items)
+    raw_if_rows = load_raw_if_multi_rows(args.if_source)
+    if_examples, if_stats = select_if_examples(
+        raw_if_rows,
+        args.num_if_prompts,
+        seed=args.seed,
+        min_constraints=args.if_min_constraints,
+        max_constraints=args.if_max_constraints,
+        ifeval_norm=ifeval_norm,
+    )
+    synthetic_examples = generate_multi_constraint_dataset(args.num_synthetic_prompts, seed=args.seed)
+    train_examples = synthetic_examples + if_examples
     fresh_examples = generate_multi_constraint_dataset(args.num_fresh_eval, seed=args.seed + 9999)
+
+    args.output_dir.mkdir(parents=True, exist_ok=True)
+    export_ifeval_json(ifeval_items, args.output_dir / "ifeval_eval.json", model=args.model_name_or_path)
+    print(
+        json.dumps(
+            {
+                "ifeval_items": len(ifeval_items),
+                "train_synthetic": len(synthetic_examples),
+                "train_if": len(if_examples),
+                "if_filter_stats": if_stats,
+                "fresh_eval": len(fresh_examples),
+            },
+            indent=2,
+        ),
+        flush=True,
+    )
 
     train_rows = []
     for i, ex in enumerate(train_examples):
@@ -239,10 +285,17 @@ def main() -> None:
         "seed": args.seed + 9999,
         "examples": [ex.to_dict() for ex in fresh_examples],
     }
-    args.output_dir.mkdir(parents=True, exist_ok=True)
     (args.output_dir / "fresh_eval.json").write_text(json.dumps(fresh, indent=2), encoding="utf-8")
     print(
-        json.dumps({"train_groups": len(train_rows), "fresh_eval": len(fresh_examples)}, indent=2),
+        json.dumps(
+            {
+                "train_groups": len(train_rows),
+                "train_examples": len(train_examples),
+                "fresh_eval": len(fresh_examples),
+                "ifeval_eval_exported": len(ifeval_items),
+            },
+            indent=2,
+        ),
         flush=True,
     )
 
