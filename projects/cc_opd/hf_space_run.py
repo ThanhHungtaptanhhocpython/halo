@@ -22,6 +22,7 @@ import subprocess
 import sys
 import threading
 import time
+from collections import deque
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
 
@@ -75,27 +76,46 @@ def _push_report() -> None:
         print(f"report hub push failed (non-fatal): {exc!r}", flush=True)
 
 
+LIVE_LOG = Path("/tmp/stage_live.log")
+
+
 def _run_stage(name: str, cmd: list[str]) -> None:
+    """Run one stage, streaming its output live to the Space logs and /tmp/stage_live.log."""
     print(f"=== STAGE {name}: {' '.join(shlex.quote(c) for c in cmd)}", flush=True)
     t0 = time.time()
-    proc = subprocess.run(cmd, cwd=str(REPO), capture_output=True, text=True)
+    lines: deque[str] = deque(maxlen=4000)
+    with LIVE_LOG.open("a", encoding="utf-8", buffering=1) as live:
+        proc = subprocess.Popen(
+            cmd, cwd=str(REPO), stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, bufsize=1
+        )
+        assert proc.stdout is not None
+        for line in proc.stdout:
+            print(line, end="", flush=True)  # visible in the Space's /logs/run stream
+            live.write(line)
+            lines.append(line)
+        proc.wait()
     entry = {
         "stage": name,
         "returncode": proc.returncode,
         "seconds": round(time.time() - t0, 1),
-        "stdout_tail": proc.stdout[-6000:],
-        "stderr_tail": proc.stderr[-6000:],
+        "stdout_tail": "".join(lines)[-6000:],
     }
     report = _load_report()
     report.setdefault("stages", []).append(entry)
     report["updated_unix"] = time.time()
-    _save_report(report)
-    _push_report()  # persist progress after every stage, success or failure
+    try:
+        _save_report(report)
+        _push_report()  # persist progress after every stage, success or failure
+    except Exception as exc:  # logging must never kill a stage
+        print(f"report save/push failed (non-fatal): {exc!r}", flush=True)
     print(f"=== STAGE {name} rc={proc.returncode} in {entry['seconds']}s", flush=True)
     if proc.returncode != 0:
         report["failed_stage"] = name
-        _save_report(report)
-        _push_report()
+        try:
+            _save_report(report)
+            _push_report()
+        except Exception:
+            pass
         raise RuntimeError(f"stage {name} failed with exit code {proc.returncode}")
 
 
@@ -144,8 +164,8 @@ def pipeline() -> None:
             py, "projects/cc_opd/prepare_offline_grpo_data.py",
             "--model_name_or_path", MODEL,
             "--output_dir", str(DATA),
-            "--num_if_prompts", "1200",
-            "--num_synthetic_prompts", "400",
+            "--num_if_prompts", "500",
+            "--num_synthetic_prompts", "200",
             "--num_fresh_eval", "40",
             "--group_size", "8",
             "--max_new_tokens", "192",
@@ -194,11 +214,29 @@ def pipeline() -> None:
     print("=== ALL STAGES DONE ===", flush=True)
 
 
+def _live_tail(n: int = 40) -> str:
+    try:
+        lines = LIVE_LOG.read_text(encoding="utf-8", errors="replace").splitlines()
+        return "\n".join(lines[-n:])
+    except OSError:
+        return ""
+
+
 class _Handler(BaseHTTPRequestHandler):
     def do_GET(self) -> None:
-        body = REPORT.read_bytes() if REPORT.exists() else b'{"status": "starting"}'
+        if self.path.startswith("/live"):
+            body = _live_tail(40).encode()
+            ctype = "text/plain; charset=utf-8"
+        else:
+            try:
+                report = json.loads(REPORT.read_text(encoding="utf-8")) if REPORT.exists() else {"status": "starting"}
+            except (json.JSONDecodeError, OSError):
+                report = {"status": "starting"}
+            report["live_tail"] = _live_tail(40)
+            body = json.dumps(report, ensure_ascii=False).encode()
+            ctype = "application/json"
         self.send_response(200)
-        self.send_header("Content-Type", "application/json")
+        self.send_header("Content-Type", ctype)
         self.send_header("Content-Length", str(len(body)))
         self.end_headers()
         self.wfile.write(body)
@@ -215,9 +253,25 @@ def _pipeline_safe() -> None:
 
         report = _load_report()
         report["fatal"] = traceback.format_exc()[-4000:]
-        _save_report(report)
-        _push_report()
+        try:
+            _save_report(report)
+            _push_report()
+        except Exception:
+            pass  # never double-fault while reporting a fault
         print("=== PIPELINE FATAL ===\n" + report["fatal"], flush=True)
+    finally:
+        # Give pollers ~30s to read the final report, then pause the Space so a finished or
+        # crashed run never keeps billing while idle.
+        time.sleep(30)
+        token = os.environ.get("HF_TOKEN")
+        if token:
+            try:
+                from huggingface_hub import HfApi
+
+                HfApi(token=token).pause_space("ThanhHung2234/ccopd-hf-a100-run")
+                print("=== SPACE PAUSED (billing stopped) ===", flush=True)
+            except Exception as exc:
+                print(f"pause_space failed (non-fatal): {exc!r}", flush=True)
 
 
 if __name__ == "__main__":
