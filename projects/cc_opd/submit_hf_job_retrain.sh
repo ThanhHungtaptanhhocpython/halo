@@ -11,9 +11,10 @@ MODEL_REPO="${2:-ThanhHung2234/ccopd-qwen3-4b-3ep-h200}"
 FLAVOR="${3:-h200}"
 DATA_REPO="${CC_OPD_DATA_REPO:-ThanhHung2234/ccopd-hf-trial-data}"
 : "${HF_TOKEN:?set HF_TOKEN to a token with the Jobs (write) permission}"
+NAME_EP="${EPOCHS//./p}"   # HF Job names only allow [a-zA-Z0-9_-]
 
 uvx --from "huggingface_hub>=1.8" hf jobs run --detach \
-  --name "ccopd-qwen3-4b-${EPOCHS}ep" \
+  --name "ccopd-qwen3-4b-${NAME_EP}ep" \
   --flavor "$FLAVOR" \
   --timeout 4h \
   --secrets HF_TOKEN \
