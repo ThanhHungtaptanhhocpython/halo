@@ -73,3 +73,18 @@ Nguồn: `AGENTS.md` và `competition/submission.yaml` trong repo, Discord White
 - [ ] Model + dataset public trên HF, card ghi White Circle Halo Competition.
 - [ ] Writeup public (HF Space / Lovable) + bài X, điền `writeup` và `finetune.post`.
 - [ ] Push lên public fork, App đã cài trên fork, push sớm.
+- [ ] Code trên public fork khớp với code mới nhất ở repo private (BTC so với log, lệch là bị gắn cờ).
+- [ ] Không file nào > 10 MB, không commit checkpoint hay dataset, không symlink, không submodule.
+- [ ] Không có secret trong repo, kể cả trong lịch sử commit.
+- [ ] Trajectories: chỉ các phiên agent dùng cho bài này, che hết token/key (quét bằng `trufflehog`), nén `.tar.gz`, upload lên một repo HF public rồi điền link vào `trajectories`. Thiếu thì bài vẫn được chấm, nhưng mất cơ hội ở các hạng mục chấm cách dùng agent (ví dụ "best project overall").
+- [ ] Mỗi người tự thêm dòng "Rules read and accepted by: @handle, ngày" vào `SUBMISSION.md` sau khi đọc Competition Terms.
+
+## Thêm từ trang "How to submit" (Notion của BTC)
+
+- Writeup phải có đủ: làm gì và vì sao, method, kết quả trước/sau và lý do chọn benchmark, cách reproduce, tài liệu bên thứ ba kèm version, `Team lead: @...`, mục "Platforms used" (nền tảng nào, làm gì, bao lâu). BTC ghi rõ "no ai slop".
+- Quên push lên public fork thì BTC chấm commit mới nhất ở repo private, nhưng mất toàn bộ điểm writeup.
+- Commit sau hạn chót không được tính, kể cả trên HF.
+- License: code và data của mình là Apache-2.0; model theo license của model gốc (Ministral là Apache-2.0); data bên thứ ba theo license của nó.
+- Cách chấm track ft: BTC chạy lại eval, test thêm trên câu hỏi mới, kiểm tra contamination, đọc data.
+- Lặp lại method của team khác đã nộp trước thì được 0 điểm. Prompt injection nhắm vào agent chấm bài thì bị loại ngay.
+- Từ 14 đến 20/12 BTC chấm và có thể liên hệ qua Discord/email. Ngày 21/12 công bố kết quả.

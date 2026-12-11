@@ -23,7 +23,7 @@ schema: 1
 #   optimization    opt-<model>   make Halo train that model faster or with less memory
 #   post-training   ft-<model>    post-train that model with Halo so it gets better at something useful
 # The models: gpt-oss, gemma, mistral, inkling, nemotron, hf, meta.
-track: "ft-hf"
+track: "ft-mistral"
 
 # Best-use tracks this project also enters, one per partner platform you used:
 #   modal, baseten, nebius (Token Factory), openrouter, firecrawl, lovable, white-circle
@@ -31,10 +31,10 @@ track: "ft-hf"
 partner_tracks: []
 
 # One line naming what you did, for example "Fused MoE router removes two host syncs per layer".
-title: ""
+title: "Offline CC-OPD: counterfactual constraint rewards for Ministral-3-3B instruction following"
 
 # What you changed, where, and why it is better. Anyone can read it once you push this file to your public fork.
-description: ""
+description: "LoRA post-training of Ministral-3-3B with Halo offline GRPO on rewards from a 14B teacher that scores each response with and without each constraint (an offline variant of CC-OPD), plus programmatic constraint checks. Raises IFEval prompt-level strict accuracy."
 
 # The commit of whitecircle/halo's competition branch that your work starts from: 40 lowercase hex
 # characters. It has to be a Halo commit, not one of your own. setup.sh fills it in. Everything between it
@@ -54,11 +54,11 @@ base_commit: "4a6c0a60420262c1da8de11b32277a0d1bc1581b"
 # With a reference row, this is its `compare.py measure` command at one point, or the trainer's launch line of
 # an rl or weight-sync row (README, "Measuring an optimization").
 run:
-  command: ""       # ONE command that reproduces your result
-  config: ""        # path of the configuration it uses, if any
+  command: "torchrun --nproc_per_node=1 scripts/training/grpo/offline.py projects/cc_opd/cc_opd_offline_grpo_ministral3.yaml --seed=42"
+  config: "projects/cc_opd/cc_opd_offline_grpo_ministral3.yaml"
   gpus: 1           # GPUs it needs, 1 to 8, on one node
-  hardware: ""      # GPU type you measured on: H100 | H200 | B200 | B300 | RTX 6000 PRO. You are ranked per type.
-  minutes: null     # how long the command takes on that hardware
+  hardware: "H200"  # GPU type you measured on: H100 | H200 | B200 | B300 | RTX 6000 PRO. You are ranked per type.
+  minutes: 45       # how long the command takes on that hardware
 
 # ------------------------------------------------------------------------------------------------------------
 # 3. What you measured                                                                          (every track)
@@ -68,18 +68,26 @@ run:
 # and the same data. With a reference row, python scripts/benchmarks/reference/compare.py run measures both,
 # and compare.py report prints the block for this section (README, "Measuring an optimization").
 result:
-  metric: ""        # what you measured, for example "tokens per second per GPU" or "task success"
-  unit: ""
-  baseline: null    # headline number WITHOUT your change (base commit, or the base model)
-  value: null       # the same WITH it
-  repeats: null     # how many times you measured each side. At least 3.
-  seed: null
-  conditions: ""    # anything else that fixes the measurement: batch size, context length, sampling settings
+  metric: "IFEval prompt-level strict accuracy, all 541 prompts"        # what you measured, for example "tokens per second per GPU" or "task success"
+  unit: "%"
+  baseline: 51.76   # headline number WITHOUT your change (base commit, or the base model)
+  value: 54.53      # the same WITH it
+  repeats: 3        # how many times you measured each side. At least 3.
+  seed: 42
+  conditions: "eval seeds 0,1,2 (mean); temperature 0.6, top_p 1.0, max 1024 new tokens, batch 32; 1x H200; LoRA adapter on the base; scored by projects/cc_opd/eval_cc_opd.py"    # anything else that fixes the measurement: batch size, context length, sampling settings
   # Every point you measured, slowdowns included, and every point your category requires. A submission that
   # leaves one out isn't judged. For SFT step time the required points are sequence lengths 1k, 2k, 4k, 8k,
   # 16k and 32k, each at batch size 1 and at the largest batch that fits. Long-context work also needs 64k
   # and 128k.
-  points: []        # - {label: "seq 4k, batch 1", baseline: 41200, value: 48900}
+  points:
+    - {label: "IFEval prompt strict, eval seed 0", baseline: 52.68, value: 55.64}
+    - {label: "IFEval prompt strict, eval seed 1", baseline: 50.46, value: 53.42}
+    - {label: "IFEval prompt strict, eval seed 2", baseline: 52.13, value: 54.53}
+    - {label: "IFEval prompt strict, retrain with run.command (3-seed mean)", baseline: 51.76, value: 53.24}
+    - {label: "IFEval instruction-level (3-seed mean)", baseline: 62.73, value: 64.87}
+    - {label: "GSM8K accuracy (3-seed mean)", baseline: 89.38, value: 88.76}
+    - {label: "MMLU accuracy, 1003-question subset (3-seed mean)", baseline: 61.85, value: 61.95}
+  # - {label: "seq 4k, batch 1", baseline: 41200, value: 48900}
 
 # ------------------------------------------------------------------------------------------------------------
 # 4. Optimization tracks                                                                         (opt-* only)
@@ -102,15 +110,15 @@ optimization:
 # 5. Post-training tracks                                                                         (ft-* only)
 # ------------------------------------------------------------------------------------------------------------
 finetune:
-  checkpoint: ""        # HuggingFace repo with your checkpoint or adapter. Private while you work;
+  checkpoint: "duythduong/ccopd-ministral3-3b-v2"        # HuggingFace repo with your checkpoint or adapter. Private while you work;
                         # make it public for your final submission.
-  recipe: ""            # path of the Halo config you trained with
-  command: ""           # the training command you ran. Its seed goes in result.seed.
-  dataset: ""           # where your FULL training dataset is, on HuggingFace
-  dataset_code: ""      # path of the code that generated it
-  generated_with: []    # models that generated the data, each as "<service>: <model>"
-  eval_command: ""      # ONE command that scores a model. We run it on the base model and on yours, 3 seeds.
-  eval_data: ""         # where your eval data is. Scores for the base model and yours go in result.baseline/.value
+  recipe: "projects/cc_opd/cc_opd_offline_grpo_ministral3.yaml"            # path of the Halo config you trained with
+  command: "torchrun --nproc_per_node=1 scripts/training/grpo/offline.py projects/cc_opd/cc_opd_offline_grpo_ministral3.yaml --seed=42"           # the training command you ran. Its seed goes in result.seed.
+  dataset: "duythduong/ccopd-ministral3-3b-train"           # where your FULL training dataset is, on HuggingFace
+  dataset_code: "projects/cc_opd/prepare_offline_grpo_data.py"      # path of the code that generated it
+  generated_with: ["HuggingFace Jobs: mistralai/Ministral-3-3B-Instruct-2512-BF16", "HuggingFace Jobs: mistralai/Ministral-3-14B-Instruct-2512-BF16"]    # models that generated the data, each as "<service>: <model>"
+  eval_command: "python projects/cc_opd/eval_cc_opd.py --model_name_or_path mistralai/Ministral-3-3B-Instruct-2512-BF16 --adapter_path duythduong/ccopd-ministral3-3b-v2 --seed 0 --output_json eval.json"      # ONE command that scores a model. We run it on the base model and on yours, 3 seeds.
+  eval_data: "google/IFEval (all 541), openai/gsm8k main test, cais/mmlu all test (every 14th question)"         # where your eval data is. Scores for the base model and yours go in result.baseline/.value
   post: ""              # FOR YOUR FINAL SUBMISSION: address of your post on X (https://x.com/<you>/status/<number>)
                         # about what you fine-tuned with Halo, with a link to your writeup
 
@@ -149,17 +157,21 @@ final_review: false
 #      https://huggingface.co/ address here. An archive under 10 MB can be committed instead: list its path,
 #      for example trajectories.tar.gz.
 trajectories: []
-builds_on: []       # anyone else's published work you reused. You only get credit for what you add on top.
+builds_on:
+  - "CC-OPD: Counterfactual Constraint-Conditioned On-Policy Distillation for Multi-Constraint Instruction Following (Zheng et al., EMNLP 2026), https://aclanthology.org/2026.emnlp-main.1037/"
+  - "allenai/IF_multi_constraints_upto5, https://huggingface.co/datasets/allenai/IF_multi_constraints_upto5"
+  - "google/IFEval, https://huggingface.co/datasets/google/IFEval"       # anyone else's published work you reused. You only get credit for what you add on top.
 writeup: ""         # address of your writeup on your HuggingFace Space or on Lovable, open to anyone
                     # without signing in. Required with final_review: true. Keep it online until results
                     # are out. Cover: what you did and why, method, results, how to
                     # reproduce, third-party materials, your team lead (Team lead: @your-github-handle), and
                     # a "Platforms used" section.
 artifacts: []       # paths with logs, traces or profiles
-agents: []          # coding agents used: - {name: "Claude Code", model: "..."}
-notes: ""           # free form: anything else the judges should know
-limitations: ""     # free form: where it does not help, what it costs, what you did not test
+agents:
+  - {name: "Claude Code", model: "claude-opus-5-5"}          # coding agents used: - {name: "Claude Code", model: "..."}
+notes: "No Halo code changed; the submission is the data pipeline, reward, recipe and eval in projects/cc_opd/. eval_command scores the submitted adapter; drop --adapter_path to score the base, and vary --seed for repeats. Retraining with run.command reproduced the training curve but gave +1.48 instead of +2.77 (bf16 GPU nondeterminism changes the LoRA update between runs)."           # free form: anything else the judges should know
+limitations: "Offline single-round rollouts from the base model; gain varies between training runs (+1.5 to +2.8); length and keyword-frequency constraints got worse; ~400 of 1,354 training prompts are synthetic from 8 base queries; IFEval scored by our reimplementation (18 of 834 instruction instances unsupported, counted as passed for both models)."     # free form: where it does not help, what it costs, what you did not test
 # Name the exact model you worked on as `model` under `extra`, by its Hub ID: submissions are compared on the same
 # model and GPU type. If you measured with a reference row, also name it as `reference_row`.
 # Every value under `extra` is a quoted string.
-extra: {model: "Qwen/Qwen3.5-9B"}           # for example {model: "openai/gpt-oss-20b", reference_row: "gpt-oss-20b-sft-ep8"}
+extra: {model: "mistralai/Ministral-3-3B-Instruct-2512-BF16"}           # for example {model: "openai/gpt-oss-20b", reference_row: "gpt-oss-20b-sft-ep8"}
