@@ -256,7 +256,7 @@ def upload_train_jsonl(path: Path, repo_id: str, token: str | None) -> None:
 
     api = HfApi(token=token)
     api.create_repo(repo_id, repo_type="dataset", private=True, exist_ok=True)
-    api.upload_file(str(path), "train.jsonl", repo_id=repo_id, repo_type="dataset")
+    api.upload_file(path_or_fileobj=str(path), path_in_repo="train.jsonl", repo_id=repo_id, repo_type="dataset")
 
 
 def write_jsonl(rows: list[dict], path: Path) -> None:

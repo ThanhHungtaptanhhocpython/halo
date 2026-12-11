@@ -69,7 +69,7 @@ def _push_report() -> None:
             ("ThanhHung2234/ccopd-qwen3-4b-a100-adapter", "model"),
         ):
             api.create_repo(repo_id, repo_type=repo_type, private=True, exist_ok=True)
-            api.upload_file(str(REPORT), "report.json", repo_id=repo_id, repo_type=repo_type)
+            api.upload_file(path_or_fileobj=str(REPORT), path_in_repo="report.json", repo_id=repo_id, repo_type=repo_type)
     except Exception as exc:
         print(f"report hub push failed (non-fatal): {exc!r}", flush=True)
 
@@ -141,10 +141,10 @@ def _push_artifacts() -> dict:
     for name in ("eval_base.json", "eval_adapter.json"):
         path = DATA / name
         if path.exists():
-            api.upload_file(str(path), name, repo_id=model_repo, repo_type="model")
+            api.upload_file(path_or_fileobj=str(path), path_in_repo=name, repo_id=model_repo, repo_type="model")
     if REPORT.exists():
-        api.upload_file(str(REPORT), "report.json", repo_id=model_repo, repo_type="model")
-        api.upload_file(str(REPORT), "report.json", repo_id=data_repo, repo_type="dataset")
+        api.upload_file(path_or_fileobj=str(REPORT), path_in_repo="report.json", repo_id=model_repo, repo_type="model")
+        api.upload_file(path_or_fileobj=str(REPORT), path_in_repo="report.json", repo_id=data_repo, repo_type="dataset")
     api.upload_folder(repo_id=data_repo, repo_type="dataset", folder_path=str(DATA))
     return {"model_repo": model_repo, "data_repo": data_repo, "checkpoint": str(src)}
 
