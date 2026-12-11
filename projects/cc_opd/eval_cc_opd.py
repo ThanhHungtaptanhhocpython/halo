@@ -80,7 +80,7 @@ def _generate(model, tokenizer, instruction: str, max_new_tokens: int, device: t
     prompt = tokenizer.apply_chat_template(
         [{"role": "user", "content": instruction}], tokenize=False, add_generation_prompt=True
     )
-    inputs = tokenizer(prompt, return_tensors="pt").to(device)
+    inputs = tokenizer(prompt, return_tensors="pt", add_special_tokens=False).to(device)
     with torch.no_grad():
         out_ids = model.generate(**inputs, max_new_tokens=max_new_tokens, do_sample=False)
     return tokenizer.decode(out_ids[0, inputs["input_ids"].shape[1] :], skip_special_tokens=True)

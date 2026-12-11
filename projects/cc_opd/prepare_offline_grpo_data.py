@@ -105,8 +105,12 @@ def _roll_completions(
     temperature: float,
     device: torch.device,
 ) -> list[str]:
-    """Sample ``group_size`` completions from the frozen base model for one rendered prompt."""
-    inputs = tokenizer(prompt_text, return_tensors="pt").to(device)
+    """Sample ``group_size`` completions from the frozen base model for one rendered prompt.
+
+    A completion that hits ``max_new_tokens`` before EOS comes back as ``""``: the trainer would close it
+    with EOS and teach a mid-sentence stop, and its verifier score would judge a cut-off text.
+    """
+    inputs = tokenizer(prompt_text, return_tensors="pt", add_special_tokens=False).to(device)
     outs = model.generate(
         **inputs,
         do_sample=temperature > 0,
@@ -116,8 +120,9 @@ def _roll_completions(
         pad_token_id=tokenizer.pad_token_id or tokenizer.eos_token_id,
     )
     prompt_len = inputs["input_ids"].shape[1]
+    eos_id = tokenizer.eos_token_id
     return [
-        tokenizer.decode(out[prompt_len:], skip_special_tokens=True).strip()
+        tokenizer.decode(out[prompt_len:], skip_special_tokens=True).strip() if (out[prompt_len:] == eos_id).any() else ""
         for out in outs
     ]
 
@@ -144,10 +149,10 @@ def build_group_row(
     full_inst, loo_insts = example_loo_prompts(example)
     full_prompt_text = _render_prompt(tokenizer, full_inst)
     loo_prompt_ids = [
-        tokenizer(_render_prompt(tokenizer, lp), return_tensors="pt")["input_ids"].to(device)
+        tokenizer(_render_prompt(tokenizer, lp), return_tensors="pt", add_special_tokens=False)["input_ids"].to(device)
         for lp in loo_insts
     ]
-    full_prompt_ids = tokenizer(full_prompt_text, return_tensors="pt")["input_ids"].to(device)
+    full_prompt_ids = tokenizer(full_prompt_text, return_tensors="pt", add_special_tokens=False)["input_ids"].to(device)
 
     completions = _roll_completions(
         model,
@@ -167,7 +172,7 @@ def build_group_row(
         if response_ids.shape[1] == 0:
             continue
         responses.append((completion, response_ids.squeeze(0).to(device)))
-    if not responses:
+    if len(responses) < 2:  # a group needs two completions to carry an advantage
         return None
 
     pad_id = tokenizer.pad_token_id if tokenizer.pad_token_id is not None else tokenizer.eos_token_id
@@ -380,7 +385,7 @@ def main() -> None:
                 resumed += 1
                 continue
             full_inst, _ = example_loo_prompts(ex)
-            if len(tokenizer(_render_prompt(tokenizer, full_inst))["input_ids"]) > args.max_prompt_tokens:
+            if len(tokenizer(_render_prompt(tokenizer, full_inst), add_special_tokens=False)["input_ids"]) > args.max_prompt_tokens:
                 skipped_long += 1
                 print(f"train prompt {i + 1}/{len(train_examples)} skipped (too long)", flush=True)
                 continue

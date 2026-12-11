@@ -116,7 +116,8 @@ def _dispatch(response: str, instruction_id: str, kwargs: dict) -> bool | None:
         return "," not in response
 
     if instruction_id == "keywords:existence":
-        return str(kwargs["keyword"]).lower() in response.lower()
+        keywords = kwargs.get("keywords") or [kwargs["keyword"]]
+        return all(re.search(str(k), response, flags=re.IGNORECASE) for k in keywords)
     if instruction_id == "keywords:frequency":
         count = _count_keyword(response, str(kwargs["keyword"]))
         return _relation_ok(count, str(kwargs.get("relation", "at least")), int(kwargs["frequency"]))
@@ -125,7 +126,9 @@ def _dispatch(response: str, instruction_id: str, kwargs: dict) -> bool | None:
     if instruction_id == "keywords:letter_frequency":
         letter = str(kwargs["letter"]).lower()
         count = sum(1 for ch in response.lower() if ch == letter)
-        return _relation_ok(count, str(kwargs.get("relation", "at least")), int(kwargs["let_count"]))
+        relation = str(kwargs.get("let_relation") or kwargs.get("relation") or "at least")
+        frequency = kwargs.get("let_frequency", kwargs.get("let_count"))
+        return _relation_ok(count, relation, int(frequency))
     if instruction_id == "keywords:word_once":
         return _count_keyword(response, str(kwargs["keyword"])) == 1
     if instruction_id == "last_word:last_word_answer":
@@ -144,6 +147,8 @@ def _dispatch(response: str, instruction_id: str, kwargs: dict) -> bool | None:
     if instruction_id == "length_constraints:nth_paragraph_first_word":
         paragraphs = _paragraphs(response)
         nth = int(kwargs["nth_paragraph"])
+        if kwargs.get("num_paragraphs") is not None and len(paragraphs) != int(kwargs["num_paragraphs"]):
+            return False
         if nth < 1 or nth > len(paragraphs):
             return False
         return paragraphs[nth - 1].strip().lower().startswith(str(kwargs["first_word"]).lower())
@@ -163,7 +168,7 @@ def _dispatch(response: str, instruction_id: str, kwargs: dict) -> bool | None:
         ]
         return response.strip().lower() in {str(o).strip().lower() for o in options}
     if instruction_id == "detectable_format:number_highlighted_sections":
-        return len(_HIGHLIGHT_RE.findall(response)) == int(kwargs["num_highlights"])
+        return len(_HIGHLIGHT_RE.findall(response)) >= int(kwargs["num_highlights"])
     if instruction_id == "detectable_format:multiple_sections":
         spliter = str(kwargs.get("section_spliter", "Section"))
         parts = response.split(spliter)
