@@ -77,6 +77,19 @@ def _run_stage(name: str, cmd: list[str]) -> None:
         raise SystemExit(f"stage {name} failed with exit code {proc.returncode}")
 
 
+def _upload_folder(folder: Path, repo_id: str, repo_type: str = "model") -> None:
+    """Upload a folder; a failed upload is logged, never fatal: the run's other artifacts still go up."""
+    try:
+        api.upload_folder(repo_id=repo_id, repo_type=repo_type, folder_path=str(folder))
+    except Exception as exc:
+        print(f"upload of {folder} failed: {exc!r}", flush=True)
+
+
+def _upload_adapter() -> None:
+    checkpoints = sorted(OUT.glob("checkpoint-*"), key=lambda p: int(p.name.split("-")[-1]))
+    _upload_folder(checkpoints[-1] if checkpoints else OUT, MODEL_REPO)
+
+
 def _limit_ifeval(limit: int) -> None:
     path = DATA / "ifeval_eval.json"
     payload = json.loads(path.read_text(encoding="utf-8"))
@@ -114,7 +127,7 @@ def main() -> None:
     limit = int(_env("CC_OPD_IFEVAL_LIMIT", "0"))
     if limit:
         _limit_ifeval(limit)
-    api.upload_folder(repo_id=DATA_REPO, repo_type="dataset", folder_path=str(DATA))
+    _upload_folder(DATA, DATA_REPO, "dataset")
 
     eval_cmd = [
         py, "projects/cc_opd/eval_cc_opd.py", "--model_name_or_path", MODEL,
@@ -133,13 +146,12 @@ def main() -> None:
         train_cmd.append(f"--max_steps={max_steps}")
     train_cmd += shlex.split(_env("CC_OPD_EXTRA_TRAIN_ARGS", ""))
     _run_stage("train", train_cmd)
+    _upload_adapter()
 
     _run_stage("eval_adapter", eval_cmd + ["--adapter_path", str(OUT), "--output_json", str(DATA / "eval_adapter.json")])
     report["eval_adapter"] = _eval_metrics("eval_adapter.json")
 
-    checkpoints = sorted(OUT.glob("checkpoint-*"), key=lambda p: int(p.name.split("-")[-1]))
-    api.upload_folder(repo_id=MODEL_REPO, folder_path=str(checkpoints[-1] if checkpoints else OUT))
-    api.upload_folder(repo_id=DATA_REPO, repo_type="dataset", folder_path=str(DATA))
+    _upload_folder(DATA, DATA_REPO, "dataset")
     report["done"] = True
     _publish_report()
     print("=== ALL STAGES DONE ===", flush=True)

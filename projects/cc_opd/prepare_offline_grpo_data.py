@@ -105,9 +105,13 @@ def _roll_completions(
     temperature: float,
     device: torch.device,
 ) -> list[list[str]]:
-    """Sample ``group_size`` completions per rendered prompt from the frozen base model, all prompts in one batch."""
+    """Sample ``group_size`` completions per rendered prompt from the frozen base model, all prompts in one batch.
+
+    A completion that hits ``max_new_tokens`` before EOS comes back as ``""``: the trainer would close it
+    with EOS and teach a mid-sentence stop, and its verifier score would judge a cut-off text.
+    """
     tokenizer.padding_side = "left"
-    inputs = tokenizer(prompt_texts, return_tensors="pt", padding=True).to(device)
+    inputs = tokenizer(prompt_texts, return_tensors="pt", padding=True, add_special_tokens=False).to(device)
     outs = model.generate(
         **inputs,
         do_sample=temperature > 0,
@@ -117,7 +121,11 @@ def _roll_completions(
         pad_token_id=tokenizer.pad_token_id or tokenizer.eos_token_id,
     )
     prompt_len = inputs["input_ids"].shape[1]
-    texts = [tokenizer.decode(out[prompt_len:], skip_special_tokens=True).strip() for out in outs]
+    eos_id = tokenizer.eos_token_id
+    texts = [
+        tokenizer.decode(out[prompt_len:], skip_special_tokens=True).strip() if (out[prompt_len:] == eos_id).any() else ""
+        for out in outs
+    ]
     return [texts[i * group_size : (i + 1) * group_size] for i in range(len(prompt_texts))]
 
 
@@ -146,10 +154,10 @@ def build_group_row(
     full_inst, loo_insts = example_loo_prompts(example)
     full_prompt_text = _render_prompt(tokenizer, full_inst)
     loo_prompt_ids = [
-        tokenizer(_render_prompt(tokenizer, lp), return_tensors="pt")["input_ids"].to(device)
+        tokenizer(_render_prompt(tokenizer, lp), return_tensors="pt", add_special_tokens=False)["input_ids"].to(device)
         for lp in loo_insts
     ]
-    full_prompt_ids = tokenizer(full_prompt_text, return_tensors="pt")["input_ids"].to(device)
+    full_prompt_ids = tokenizer(full_prompt_text, return_tensors="pt", add_special_tokens=False)["input_ids"].to(device)
 
     responses: list[tuple[str, torch.Tensor]] = []
     for completion in completions:
@@ -159,7 +167,7 @@ def build_group_row(
         if response_ids.shape[1] == 0:
             continue
         responses.append((completion, response_ids.squeeze(0).to(device)))
-    if not responses:
+    if len(responses) < 2:  # a group needs two completions to carry an advantage
         return None
 
     pad_id = tokenizer.pad_token_id if tokenizer.pad_token_id is not None else tokenizer.eos_token_id
@@ -327,10 +335,11 @@ def main() -> None:
     train_rows = 0
     skipped_long = 0
     errored = 0
+    truncated = 0
     kept: list[tuple[int, MultiConstraintExample, str]] = []
     for i, ex in enumerate(train_examples):
         prompt_text = _render_prompt(tokenizer, example_loo_prompts(ex)[0])
-        if len(tokenizer(prompt_text)["input_ids"]) > args.max_prompt_tokens:
+        if len(tokenizer(prompt_text, add_special_tokens=False)["input_ids"]) > args.max_prompt_tokens:
             skipped_long += 1
             continue
         kept.append((i, ex, prompt_text))
@@ -349,6 +358,7 @@ def main() -> None:
                 errored += len(chunk)
                 print(f"rolling prompts {start + 1}-{start + len(chunk)} ERROR {exc!r} — skipped", flush=True)
                 continue
+            truncated += sum(1 for group in rolled for text in group if not text)
             for (i, ex, _), completions in zip(chunk, rolled):
                 try:
                     built = build_group_row(
@@ -368,7 +378,7 @@ def main() -> None:
                     fh.flush()
                     train_rows += 1
             print(f"train prompts {start + len(chunk)}/{len(kept)} (rows={train_rows})", flush=True)
-    print(json.dumps({"skipped_long_prompt": skipped_long, "errored_prompts": errored}), flush=True)
+    print(json.dumps({"skipped_long_prompt": skipped_long, "errored_prompts": errored, "truncated_completions": truncated}), flush=True)
     fresh = {
         "model": args.model_name_or_path,
         "seed": args.seed + 9999,

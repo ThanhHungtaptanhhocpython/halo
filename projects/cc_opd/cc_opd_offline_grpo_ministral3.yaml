@@ -1,8 +1,8 @@
 # CC-OPD as Halo Offline GRPO — Ministral-3-3B multi-constraint instruction following (LoRA, single GPU).
 # Data comes from projects/cc_opd/prepare_offline_grpo_data.py: prompts, group completions and
-# counterfactual+verifier rewards written by the frozen base model (the Self-CC-OPD teacher).
-# With use_peft, the trainer's KL reference is the base model with adapters disabled — the same
-# frozen base — so kl_beta carries CC-OPD's distillation term toward the teacher.
+# counterfactual + verifier (+ teacher-minus-student log-ratio) rewards scored by the teacher
+# (--teacher_name_or_path, default the frozen base). With use_peft the trainer's KL reference is
+# the 3B base with adapters disabled, so kl_beta anchors the policy to the student's start, not the teacher.
 
 # --- Model ---
 model_name_or_path: mistralai/Ministral-3-3B-Instruct-2512-BF16
@@ -15,7 +15,7 @@ test_size: 0.05
 
 # --- Offline GRPO hyperparameters ---
 loss_type: dapo                  # token mean over every row of the optimizer step, each weighted 1/group_size
-kl_beta: 1.0                     # distillation term: KL toward the frozen base teacher (Self-CC-OPD)
+kl_beta: 0.05                    # k3 KL toward the frozen 3B base (adapters off); 1.0 held the policy at KL~0.003
 advantage_method: z_norm
 drop_degenerate_groups: true
 
@@ -39,8 +39,8 @@ lr_scheduler_type: cosine
 warmup_steps: 5
 
 # --- Sequence lengths ---
-max_prompt_length: 512
-max_completion_length: 512
+max_prompt_length: 1024           # prep skips rendered prompts over 1024 tokens; the template's system prompt alone is ~540
+max_completion_length: 768
 
 # --- Output ---
 output_dir: /tmp/cc_opd_out/ministral3-3b-ccopd

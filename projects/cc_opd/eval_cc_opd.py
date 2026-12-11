@@ -90,7 +90,7 @@ def _generate_batch(
     tokenizer.padding_side = "left"
     for start in range(0, len(order), batch_size):
         idx = order[start : start + batch_size]
-        inputs = tokenizer([prompts[i] for i in idx], return_tensors="pt", padding=True).to(device)
+        inputs = tokenizer([prompts[i] for i in idx], return_tensors="pt", padding=True, add_special_tokens=False).to(device)
         with torch.no_grad():
             out_ids = model.generate(
                 **inputs, max_new_tokens=max_new_tokens, do_sample=False, pad_token_id=tokenizer.pad_token_id
