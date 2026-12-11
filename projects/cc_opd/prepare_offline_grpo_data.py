@@ -19,7 +19,7 @@ from pathlib import Path
 
 import torch
 import torch.nn.functional as F
-from transformers import AutoModelForCausalLM, AutoTokenizer
+from transformers import AutoTokenizer
 
 THIS_DIR = Path(__file__).resolve().parent
 if str(THIS_DIR) not in sys.path:
@@ -38,6 +38,7 @@ from if_data import (  # noqa: E402
     load_raw_if_multi_rows,
     select_if_examples,
 )
+from model_io import load_lm  # noqa: E402
 from scoring import clip_counterfactual_shift, compute_counterfactual_shifts  # noqa: E402
 
 
@@ -263,7 +264,7 @@ def main() -> None:
     tokenizer = AutoTokenizer.from_pretrained(args.model_name_or_path)
     if tokenizer.pad_token is None:
         tokenizer.pad_token = tokenizer.eos_token
-    model = AutoModelForCausalLM.from_pretrained(args.model_name_or_path, torch_dtype=dtype).to(device)
+    model = load_lm(args.model_name_or_path, dtype).to(device)
     model.eval()
 
     # Real multi-constraint prompts from allenai/IF_multi_constraints_upto5, with a hard

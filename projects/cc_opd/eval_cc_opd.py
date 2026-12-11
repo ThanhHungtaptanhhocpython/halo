@@ -30,7 +30,7 @@ from collections import Counter
 from pathlib import Path
 
 import torch
-from transformers import AutoModelForCausalLM, AutoTokenizer
+from transformers import AutoTokenizer
 
 THIS_DIR = Path(__file__).resolve().parent
 if str(THIS_DIR) not in sys.path:
@@ -42,6 +42,7 @@ from constraints import (  # noqa: E402
     verify_all_constraints,
 )
 from ifeval_verifiers import verify_instruction_list  # noqa: E402
+from model_io import load_lm  # noqa: E402
 
 
 def _load_examples(path: Path) -> list[tuple[str, tuple[ConstraintSpec, ...]]]:
@@ -150,7 +151,7 @@ def main() -> None:
     tokenizer = AutoTokenizer.from_pretrained(args.model_name_or_path)
     if tokenizer.pad_token is None:
         tokenizer.pad_token = tokenizer.eos_token
-    model = AutoModelForCausalLM.from_pretrained(args.model_name_or_path, torch_dtype=dtype)
+    model = load_lm(args.model_name_or_path, dtype)
     if args.adapter_path:
         from peft import PeftModel  # noqa: PLC0415  # optional at runtime: only adapter eval loads it
 
