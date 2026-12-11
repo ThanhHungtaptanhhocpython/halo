@@ -29,7 +29,10 @@ REPO = Path(__file__).resolve().parent.parent.parent  # Space workdir /app holds
 DATA = Path(os.environ.get("CC_OPD_DATA_DIR", "/tmp/cc_opd_data"))
 OUT = Path(os.environ.get("CC_OPD_OUT_DIR", "/tmp/cc_opd_out/qwen3-4b-ccopd"))
 MODEL = os.environ.get("CC_OPD_MODEL", "Qwen/Qwen3-4B-Instruct-2507")
-REPORT = Path("/tmp/cc_opd_report.json")
+# The report lives inside the git checkout so a container restart/sleep cannot wipe it;
+# after every stage it is also pushed to the Space repo's `reports` branch (never `main`,
+# which would trigger a rebuild).
+REPORT = REPO / "ccopd_report.json"
 
 
 def _load_report() -> dict:
@@ -46,10 +49,28 @@ def _save_report(report: dict) -> None:
 
 
 def _push_report() -> None:
-    """Push the current report to the Hub so stage logs survive even a container restart/sleep."""
+    """Persist the report: git-push to the Space's ``reports`` branch + upload to the Hub repos.
+
+    The git push never touches ``main`` (which would trigger a rebuild), and the Hub upload
+    keeps a copy even if the Space repo is deleted. Both are best-effort: logging must never
+    break the pipeline.
+    """
     token = os.environ.get("HF_TOKEN")
     if not token or not REPORT.exists():
         return
+    try:
+        subprocess.run(["git", "remote", "set-url", "origin",
+                        f"https://ThanhHung2234:{token}@huggingface.co/spaces/ThanhHung2234/ccopd-hf-a100-run"],
+                       cwd=str(REPO), check=False, capture_output=True)
+        subprocess.run(["git", "add", REPORT.name], cwd=str(REPO), check=False, capture_output=True)
+        subprocess.run(["git", "-c", "user.name=ccopd-bot", "-c", "user.email=bot@local",
+                        "commit", "-m", "report update", "--allow-empty"],
+                       cwd=str(REPO), check=False, capture_output=True)
+        r = subprocess.run(["git", "push", "origin", f"HEAD:refs/heads/reports"],
+                           cwd=str(REPO), check=False, capture_output=True, text=True)
+        print(f"report git push rc={r.returncode} {r.stderr[-200:]}", flush=True)
+    except Exception as exc:
+        print(f"report git push failed (non-fatal): {exc!r}", flush=True)
     try:
         from huggingface_hub import HfApi
 
@@ -63,7 +84,7 @@ def _push_report() -> None:
                 path_or_file_obj=str(REPORT), path_in_repo="report.json", repo_id=repo_id, repo_type=repo_type
             )
     except Exception as exc:
-        print(f"report push failed (non-fatal): {exc!r}", flush=True)
+        print(f"report hub push failed (non-fatal): {exc!r}", flush=True)
 
 
 def _run_stage(name: str, cmd: list[str]) -> None:

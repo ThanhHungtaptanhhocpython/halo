@@ -318,6 +318,31 @@ def test_select_if_examples_from_local_jsonl(tmp_rows: list[dict] | None = None)
     assert all(2 <= len(ex.constraints) <= 5 for ex in examples)
 
 
+def test_resolve_adapter_path() -> None:
+    import tempfile
+
+    from eval_cc_opd import _resolve_adapter_path
+
+    with tempfile.TemporaryDirectory() as tmp:
+        root = Path(tmp)
+        (root / "checkpoint-10").mkdir()
+        (root / "checkpoint-10" / "adapter_config.json").write_text("{}", encoding="utf-8")
+        (root / "checkpoint-24").mkdir()
+        (root / "checkpoint-24" / "adapter_config.json").write_text("{}", encoding="utf-8")
+        # output_dir without adapter_config.json at root -> newest checkpoint wins
+        assert _resolve_adapter_path(str(root)).endswith("checkpoint-24")
+        # direct checkpoint dir passes through
+        assert _resolve_adapter_path(str(root / "checkpoint-24")).endswith("checkpoint-24")
+        # empty dir raises
+        empty = root / "empty"
+        empty.mkdir()
+        try:
+            _resolve_adapter_path(str(empty))
+            raise AssertionError("expected RuntimeError for dir without checkpoints")
+        except RuntimeError:
+            pass
+
+
 def main() -> None:
     test_build_loo_prompts()
     test_cc_opd_reward_math()
@@ -329,6 +354,7 @@ def main() -> None:
     test_ifeval_verifiers()
     test_ifeval_export_and_eval_loader()
     test_select_if_examples_from_local_jsonl()
+    test_resolve_adapter_path()
     print("ALL_CC_OPD_CPU_TESTS_PASSED")
 
 

@@ -65,6 +65,17 @@ def _load_ifeval_items(path: Path) -> list[tuple[str, list[str], list[dict]]]:
     ]
 
 
+def _resolve_adapter_path(adapter_path: str) -> str:
+    """Halo saves adapters as checkpoint-<step>/ under output_dir; resolve the newest one."""
+    path = Path(adapter_path)
+    if path.is_dir() and not (path / "adapter_config.json").exists():
+        checkpoints = sorted(path.glob("checkpoint-*"), key=lambda p: int(p.name.split("-")[-1]))
+        if not checkpoints:
+            raise RuntimeError(f"{adapter_path} has no adapter_config.json and no checkpoint-* subdir")
+        return str(checkpoints[-1])
+    return adapter_path
+
+
 def _generate(model, tokenizer, instruction: str, max_new_tokens: int, device: torch.device) -> str:
     prompt = tokenizer.apply_chat_template(
         [{"role": "user", "content": instruction}], tokenize=False, add_generation_prompt=True
@@ -143,7 +154,7 @@ def main() -> None:
     if args.adapter_path:
         from peft import PeftModel  # noqa: PLC0415  # optional at runtime: only adapter eval loads it
 
-        model = PeftModel.from_pretrained(model, args.adapter_path)
+        model = PeftModel.from_pretrained(model, _resolve_adapter_path(args.adapter_path))
     model.to(device)
     model.eval()
 
