@@ -95,13 +95,55 @@ def _generate(
     return tokenizer.decode(out_ids[0, inputs["input_ids"].shape[1] :], skip_special_tokens=True)
 
 
+def _generate_batch(
+    model, tokenizer, instructions: list[str], max_new_tokens: int, device: torch.device, *,
+    batch_size: int = 8, temperature: float = 0.0,
+) -> list[str]:
+    """Generate every instruction, ``batch_size`` at a time, longest first; returns input order.
+
+    Greedy decoding is the same as one prompt at a time (left padding + attention mask), a batch is
+    only faster: eval has a two-hour budget per model.
+    """
+    prompts = [
+        tokenizer.apply_chat_template([{"role": "user", "content": inst}], tokenize=False, add_generation_prompt=True)
+        for inst in instructions
+    ]
+    order = sorted(range(len(prompts)), key=lambda i: -len(prompts[i]))
+    responses = [""] * len(prompts)
+    tokenizer.padding_side = "left"
+    for start in range(0, len(order), batch_size):
+        idx = order[start : start + batch_size]
+        inputs = tokenizer([prompts[i] for i in idx], return_tensors="pt", padding=True, add_special_tokens=False).to(device)
+        with torch.no_grad():
+            out_ids = model.generate(
+                **inputs,
+                max_new_tokens=max_new_tokens,
+                do_sample=temperature > 0,
+                temperature=temperature if temperature > 0 else None,
+                pad_token_id=tokenizer.pad_token_id,
+            )
+        prompt_len = inputs["input_ids"].shape[1]
+        for row, i in enumerate(idx):
+            responses[i] = tokenizer.decode(out_ids[row, prompt_len:], skip_special_tokens=True)
+        print(f"generated {min(start + batch_size, len(order))}/{len(order)}", flush=True)
+    return responses
+
+
 def _score_fresh(
-    model, tokenizer, examples, max_new_tokens: int, device: torch.device, *, temperature: float = 0.0
+    model, tokenizer, examples, max_new_tokens: int, device: torch.device, *,
+    temperature: float = 0.0, batch_size: int = 8,
 ) -> dict:
     instruction_hits, frac_sum = 0, 0.0
-    for query, specs in examples:
-        instruction = build_instruction(query, specs)
-        response = _generate(model, tokenizer, instruction, max_new_tokens, device, temperature=temperature)
+    instructions = [build_instruction(query, specs) for query, specs in examples]
+    if batch_size > 1:
+        responses = _generate_batch(
+            model, tokenizer, instructions, max_new_tokens, device, batch_size=batch_size, temperature=temperature
+        )
+    else:
+        responses = [
+            _generate(model, tokenizer, inst, max_new_tokens, device, temperature=temperature) for inst in instructions
+        ]
+    for response, (_, specs) in zip(responses, examples):
         all_ok, frac = verify_all_constraints(response, specs)
         instruction_hits += int(all_ok)
         frac_sum += frac
@@ -114,14 +156,23 @@ def _score_fresh(
 
 
 def _score_ifeval(
-    model, tokenizer, items, max_new_tokens: int, device: torch.device, *, temperature: float = 0.0
+    model, tokenizer, items, max_new_tokens: int, device: torch.device, *,
+    temperature: float = 0.0, batch_size: int = 8,
 ) -> dict:
     strict_hits, frac_sum = 0, 0.0
     per_type: Counter = Counter()
     per_type_ok: Counter = Counter()
     unsupported = 0
-    for prompt, ids, kws in items:
-        response = _generate(model, tokenizer, prompt, max_new_tokens, device, temperature=temperature)
+    prompts = [prompt for prompt, _, _ in items]
+    if batch_size > 1:
+        responses = _generate_batch(
+            model, tokenizer, prompts, max_new_tokens, device, batch_size=batch_size, temperature=temperature
+        )
+    else:
+        responses = [
+            _generate(model, tokenizer, prompt, max_new_tokens, device, temperature=temperature) for prompt in prompts
+        ]
+    for response, (_, ids, kws) in zip(responses, items):
         all_ok, frac, details = verify_instruction_list(response, ids, kws)
         strict_hits += int(all_ok)
         frac_sum += frac
@@ -156,6 +207,8 @@ def main() -> None:
                         help="seed for sampling; greedy (temperature 0) makes it cosmetic but the judges vary it")
     parser.add_argument("--temperature", type=float, default=0.0, help="0 = greedy; >0 samples with --seed")
     parser.add_argument("--limit", type=int, default=0, help="score only the first N items (0 = all)")
+    parser.add_argument("--batch_size", type=int, default=8,
+                        help="prompts decoded per forward pass (1 = one at a time); greedy output is the same")
     parser.add_argument("--output_json", type=Path, default=None)
     args = parser.parse_args()
     if args.fresh_eval is None and args.ifeval_json is None:
@@ -186,16 +239,17 @@ def main() -> None:
         "seed": args.seed,
         "temperature": args.temperature,
         "max_new_tokens": args.max_new_tokens,
+        "batch_size": args.batch_size,
     }
     if args.fresh_eval is not None:
         metrics["fresh_eval"] = _score_fresh(
             model, tokenizer, _load_examples(args.fresh_eval)[: args.limit or None], args.max_new_tokens, device,
-            temperature=args.temperature,
+            temperature=args.temperature, batch_size=args.batch_size,
         )
     if args.ifeval_json is not None:
         metrics["ifeval"] = _score_ifeval(
             model, tokenizer, _load_ifeval_items(args.ifeval_json)[: args.limit or None], args.max_new_tokens, device,
-            temperature=args.temperature,
+            temperature=args.temperature, batch_size=args.batch_size,
         )
     print(json.dumps(metrics, indent=2, ensure_ascii=False))
     if args.output_json:
