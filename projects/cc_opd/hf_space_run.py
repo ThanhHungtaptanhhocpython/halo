@@ -170,6 +170,11 @@ def pipeline() -> None:
             "--group_size", "8",
             "--max_new_tokens", "192",
             "--seed", "42",
+            # Checkpoint train.jsonl to the Hub every 25 prompts and resume from it on
+            # container restarts, so a Space sleep/restart no longer loses prep progress.
+            "--upload_repo", "ThanhHung2234/ccopd-hf-trial-data",
+            "--resume_from", "ThanhHung2234/ccopd-hf-trial-data",
+            "--upload_every", "25",
         ],
     )
 

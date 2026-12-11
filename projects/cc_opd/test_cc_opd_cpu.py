@@ -318,6 +318,28 @@ def test_select_if_examples_from_local_jsonl(tmp_rows: list[dict] | None = None)
     assert all(2 <= len(ex.constraints) <= 5 for ex in examples)
 
 
+def test_resume_and_row_id() -> None:
+    import tempfile
+
+    from prepare_offline_grpo_data import load_done_ids
+
+    with tempfile.TemporaryDirectory() as tmp:
+        path = Path(tmp) / "train.jsonl"
+        rows = [
+            {"id": "mc_00000", "prompt": [{"role": "user", "content": "p"}],
+             "completions": [[{"role": "assistant", "content": "a"}]], "rewards": [1.0]},
+            {"id": "if_00001", "prompt": [{"role": "user", "content": "q"}],
+             "completions": [[{"role": "assistant", "content": "b"}]], "rewards": [0.5]},
+        ]
+        path.write_text("\n".join(json.dumps(r) for r in rows) + "\n", encoding="utf-8")
+        ids = load_done_ids(str(path))
+        assert ids == {"mc_00000", "if_00001"}
+        # _validate_row accepts the stable id field
+        from prepare_offline_grpo_data import _validate_row
+
+        _validate_row(rows[0])
+
+
 def test_resolve_adapter_path() -> None:
     import tempfile
 
@@ -354,6 +376,7 @@ def main() -> None:
     test_ifeval_verifiers()
     test_ifeval_export_and_eval_loader()
     test_select_if_examples_from_local_jsonl()
+    test_resume_and_row_id()
     test_resolve_adapter_path()
     print("ALL_CC_OPD_CPU_TESTS_PASSED")
 

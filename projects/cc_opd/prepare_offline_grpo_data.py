@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import sys
 from pathlib import Path
 
@@ -192,6 +193,7 @@ def build_group_row(
         )
         scored.append((completion, reward))
     return {
+        "id": example.id,  # stable id so prep can resume without duplicating prompts
         "prompt": [{"role": "user", "content": full_inst}],
         "completions": [[{"role": "assistant", "content": text}] for text, _ in scored],
         "rewards": [reward for _, reward in scored],
@@ -200,6 +202,8 @@ def build_group_row(
 
 def _validate_row(row: dict) -> None:
     """Refuse anything off Halo's offline-GRPO schema before it reaches the trainer."""
+    if "id" in row and not isinstance(row["id"], str):
+        raise ValueError("offline GRPO 'id' must be a string when present")
     prompt = row["prompt"]
     if not (
         isinstance(prompt, list)
@@ -219,6 +223,40 @@ def _validate_row(row: dict) -> None:
         raise ValueError(f"row has {len(completions)} completions but {len(rewards)} rewards")
     if not all(isinstance(r, (int, float)) for r in rewards):
         raise ValueError("offline GRPO 'rewards' must be a list of numbers")
+
+
+def _read_train_jsonl_text(source: str, token: str | None = None) -> str:
+    """Read train.jsonl text from a local path or a HF dataset repo id."""
+    path = Path(source)
+    if path.exists():
+        return path.read_text(encoding="utf-8")
+    from huggingface_hub import hf_hub_download  # lazy: only for Hub resume
+
+    downloaded = hf_hub_download(repo_id=source, filename="train.jsonl", repo_type="dataset", token=token)
+    return Path(downloaded).read_text(encoding="utf-8")
+
+
+def load_done_ids(source: str, token: str | None = None) -> set[str]:
+    """Example ids already present in a local train.jsonl or a HF dataset repo's train.jsonl."""
+    ids: set[str] = set()
+    for line in _read_train_jsonl_text(source, token).splitlines():
+        line = line.strip()
+        if not line:
+            continue
+        try:
+            ids.add(json.loads(line)["id"])
+        except (json.JSONDecodeError, KeyError):
+            continue
+    return ids
+
+
+def upload_train_jsonl(path: Path, repo_id: str, token: str | None) -> None:
+    """Upload the current train.jsonl to a HF dataset repo (best-effort checkpoint)."""
+    from huggingface_hub import HfApi  # lazy
+
+    api = HfApi(token=token)
+    api.create_repo(repo_id, repo_type="dataset", private=True, exist_ok=True)
+    api.upload_file(path_or_file_obj=str(path), path_in_repo="train.jsonl", repo_id=repo_id, repo_type="dataset")
 
 
 def write_jsonl(rows: list[dict], path: Path) -> None:
@@ -254,6 +292,12 @@ def main() -> None:
     parser.add_argument("--clip_c", type=float, default=5.0)
     parser.add_argument("--constraint_weight", type=float, default=1.0)
     parser.add_argument("--seed", type=int, default=42)
+    parser.add_argument("--resume_from", type=str, default="",
+                        help="local train.jsonl path or HF dataset repo id to resume from (skips done prompt ids)")
+    parser.add_argument("--upload_repo", type=str, default="",
+                        help="HF dataset repo id to checkpoint train.jsonl to during prep")
+    parser.add_argument("--upload_every", type=int, default=25,
+                        help="upload train.jsonl to --upload_repo every N prompts")
     args = parser.parse_args()
 
     device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
@@ -305,11 +349,31 @@ def main() -> None:
     # prompts over --max_prompt_tokens are skipped up front, and any per-prompt error is
     # logged and skipped.
     train_path = args.output_dir / "train.jsonl"
-    train_rows = 0
+    done_ids: set[str] = set()
+    resume_lines: list[str] = []
+    if args.resume_from:
+        resume_text = _read_train_jsonl_text(args.resume_from, os.environ.get("HF_TOKEN"))
+        for line in resume_text.splitlines():
+            if not line.strip():
+                continue
+            resume_lines.append(line)
+            try:
+                done_ids.add(json.loads(line)["id"])
+            except (json.JSONDecodeError, KeyError):
+                continue
+        print(f"resuming: {len(done_ids)} prompt ids already in {args.resume_from}", flush=True)
+    resumed = 0
+    train_rows = len(done_ids)
     skipped_long = 0
     errored = 0
+    token_env = os.environ.get("HF_TOKEN")
     with train_path.open("w", encoding="utf-8") as fh:
+        for line in resume_lines:  # re-emit already-prepared rows so train.jsonl stays complete
+            fh.write(line + "\n")
         for i, ex in enumerate(train_examples):
+            if ex.id in done_ids:
+                resumed += 1
+                continue
             full_inst, _ = example_loo_prompts(ex)
             if len(tokenizer(_render_prompt(tokenizer, full_inst))["input_ids"]) > args.max_prompt_tokens:
                 skipped_long += 1
@@ -330,8 +394,20 @@ def main() -> None:
                 fh.write(json.dumps(row, ensure_ascii=False) + "\n")
                 fh.flush()
                 train_rows += 1
+                if args.upload_repo and train_rows % args.upload_every == 0:
+                    try:
+                        upload_train_jsonl(train_path, args.upload_repo, token_env)
+                        print(f"checkpoint uploaded ({train_rows} rows)", flush=True)
+                    except Exception as exc:
+                        print(f"checkpoint upload failed (non-fatal): {exc!r}", flush=True)
             print(f"train prompt {i + 1}/{len(train_examples)} (rows={train_rows})", flush=True)
-    print(json.dumps({"skipped_long_prompt": skipped_long, "errored_prompts": errored}), flush=True)
+    if args.upload_repo:
+        try:
+            upload_train_jsonl(train_path, args.upload_repo, token_env)
+            print("final train.jsonl uploaded", flush=True)
+        except Exception as exc:
+            print(f"final upload failed (non-fatal): {exc!r}", flush=True)
+    print(json.dumps({"resumed": resumed, "skipped_long_prompt": skipped_long, "errored_prompts": errored}), flush=True)
     fresh = {
         "model": args.model_name_or_path,
         "seed": args.seed + 9999,
@@ -343,6 +419,7 @@ def main() -> None:
             {
                 "train_groups": train_rows,
                 "train_examples": len(train_examples),
+                "resumed": resumed,
                 "skipped_long_prompt": skipped_long,
                 "errored_prompts": errored,
                 "fresh_eval": len(fresh_examples),
