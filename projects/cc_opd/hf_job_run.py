@@ -33,6 +33,7 @@ REPO = Path(__file__).resolve().parent.parent.parent
 DATA = Path("/tmp/cc_opd_data")
 OUT = Path("/tmp/cc_opd_out/run")
 REPORT = Path("/tmp/cc_opd_report.json")
+LOCAL_CONFIG = Path("/tmp/cc_opd_config.yaml")
 
 
 def _env(name: str, default: str) -> str:
@@ -90,6 +91,18 @@ def _upload_adapter() -> None:
     _upload_folder(checkpoints[-1] if checkpoints else OUT, MODEL_REPO)
 
 
+def _write_local_config() -> str:
+    """The recipe trains on the published dataset; this run trains on the train.jsonl its own prep just wrote."""
+    lines = (REPO / CONFIG).read_text(encoding="utf-8").splitlines()
+    start = lines.index("dataset:")
+    end = start + 1
+    while end < len(lines) and lines[end].startswith("- "):
+        end += 1
+    lines[start + 1 : end] = [f"- {DATA / 'train.jsonl'}"]
+    LOCAL_CONFIG.write_text("\n".join(lines) + "\n", encoding="utf-8")
+    return str(LOCAL_CONFIG)
+
+
 def _limit_ifeval(limit: int) -> None:
     path = DATA / "ifeval_eval.json"
     payload = json.loads(path.read_text(encoding="utf-8"))
@@ -131,6 +144,7 @@ def main() -> None:
 
     eval_cmd = [
         py, "projects/cc_opd/eval_cc_opd.py", "--model_name_or_path", MODEL,
+        "--tasks", "ifeval,fresh", "--temperature", "0",
         "--fresh_eval", str(DATA / "fresh_eval.json"), "--ifeval_json", str(DATA / "ifeval_eval.json"),
         "--max_new_tokens", EVAL_MAX_NEW_TOKENS,
     ]
@@ -138,7 +152,7 @@ def main() -> None:
     report["eval_base"] = _eval_metrics("eval_base.json")
 
     train_cmd = [
-        "torchrun", "--nproc_per_node=1", "scripts/training/grpo/offline.py", CONFIG,
+        "torchrun", "--nproc_per_node=1", "scripts/training/grpo/offline.py", _write_local_config(),
         f"--model_name_or_path={MODEL}", f"--output_dir={OUT}", f"--seed={SEED}",
     ]
     max_steps = int(_env("CC_OPD_MAX_STEPS", "0"))
