@@ -1,7 +1,7 @@
 """Build the offline-GRPO dataset for CC-OPD: constraint prompts, group completions, counterfactual rewards.
 
-The frozen base model is both the run-start policy (it rolls each group's completions) and the
-Self-CC-OPD teacher: every completion is forced-scored under the full constraint set and under each
+The frozen base model is the run-start policy (it rolls each group's completions) and, unless
+``--teacher_name_or_path`` names a stronger model on the same tokenizer, the Self-CC-OPD teacher: every completion is forced-scored under the full constraint set and under each
 leave-one-out prompt, and the clipped counterfactual shifts (scoring.py, Eq. 2-7) are aggregated
 into one scalar reward per completion together with the programmatic constraint verifiers.
 
@@ -123,6 +123,7 @@ def _roll_completions(
 
 def build_group_row(
     model,
+    teacher,
     tokenizer,
     example: MultiConstraintExample,
     completions: list[str],
@@ -130,13 +131,17 @@ def build_group_row(
     lam: float,
     clip_c: float,
     constraint_weight: float,
+    distill_weight: float,
     device: torch.device,
-) -> dict | None:
+) -> tuple[dict, list[dict]] | None:
     """Score one constraint prompt's rolled completions into a Halo offline-GRPO row, or ``None`` if nothing rolled.
 
     The stored row follows Halo's schema (agent-docs/data/dataset-formats.md): ``prompt`` is a
     message list, each completion a one-turn assistant message list, ``rewards`` a parallel float
     list. The rendered chat text is only used in memory, for rolling and forced teacher scoring.
+    With ``distill_weight > 0`` each reward also carries the completion's mean per-token
+    teacher-minus-student log-ratio, the sequence-level form of the paper's ``-KL`` term.
+    Returns the row and, per completion, its reward components.
     """
     full_inst, loo_insts = example_loo_prompts(example)
     full_prompt_text = _render_prompt(tokenizer, full_inst)
@@ -160,17 +165,22 @@ def build_group_row(
     pad_id = tokenizer.pad_token_id if tokenizer.pad_token_id is not None else tokenizer.eos_token_id
     with torch.no_grad():
         # One batched forward per prompt (full + each LOO) over the whole group.
-        full_logps_list = _response_token_logps_batch(model, full_prompt_ids, [r for _, r in responses], pad_id)
+        response_ids = [r for _, r in responses]
+        full_logps_list = _response_token_logps_batch(teacher, full_prompt_ids, response_ids, pad_id)
         loo_per_prompt = [
-            _response_token_logps_batch(model, ids, [r for _, r in responses], pad_id) for ids in loo_prompt_ids
+            _response_token_logps_batch(teacher, ids, response_ids, pad_id) for ids in loo_prompt_ids
         ]
+        student_logps_list = (
+            _response_token_logps_batch(model, full_prompt_ids, response_ids, pad_id) if distill_weight else None
+        )
     # loo_per_prompt[j][i] = logps of completion i under LOO prompt j -> regroup per completion.
     loo_logps_list = [[loo_per_prompt[j][i] for j in range(len(loo_prompt_ids))] for i in range(len(responses))]
 
     scored: list[tuple[str, float]] = []
+    components: list[dict] = []
     for i, (completion, _) in enumerate(responses):
         _, frac = verify_all_constraints(completion, example.constraints)
-        reward = completion_reward(
+        cc_and_verifier = completion_reward(
             full_logps_list[i],
             loo_logps_list[i],
             frac_satisfied=frac,
@@ -178,12 +188,24 @@ def build_group_row(
             clip_c=clip_c,
             constraint_weight=constraint_weight,
         )
+        log_ratio = 0.0
+        if student_logps_list is not None:
+            teacher_lp, student_lp = full_logps_list[i], student_logps_list[i]
+            log_ratio = sum(t - s for t, s in zip(teacher_lp, student_lp)) / len(teacher_lp)
+        reward = cc_and_verifier + distill_weight * log_ratio
         scored.append((completion, reward))
-    return {
+        components.append({
+            "frac_satisfied": frac,
+            "counterfactual": cc_and_verifier - constraint_weight * frac,
+            "log_ratio": log_ratio,
+            "reward": reward,
+        })
+    row = {
         "prompt": [{"role": "user", "content": full_inst}],
         "completions": [[{"role": "assistant", "content": text}] for text, _ in scored],
         "rewards": [reward for _, reward in scored],
     }
+    return row, components
 
 
 def _validate_row(row: dict) -> None:
@@ -242,6 +264,10 @@ def main() -> None:
     parser.add_argument("--lam", type=float, default=2.0)
     parser.add_argument("--clip_c", type=float, default=5.0)
     parser.add_argument("--constraint_weight", type=float, default=1.0)
+    parser.add_argument("--teacher_name_or_path", type=str, default=None,
+                        help="frozen teacher sharing the student's tokenizer; omitted = self-teacher (the base)")
+    parser.add_argument("--distill_weight", type=float, default=0.0,
+                        help="weight of the mean teacher-minus-student log-ratio in each reward")
     parser.add_argument("--seed", type=int, default=42)
     args = parser.parse_args()
 
@@ -254,6 +280,10 @@ def main() -> None:
         tokenizer.pad_token = tokenizer.eos_token
     model = load_lm(args.model_name_or_path, dtype).to(device)
     model.eval()
+    teacher = model
+    if args.teacher_name_or_path and args.teacher_name_or_path != args.model_name_or_path:
+        teacher = load_lm(args.teacher_name_or_path, dtype).to(device)
+        teacher.eval()
 
     # Real multi-constraint prompts from allenai/IF_multi_constraints_upto5, with a hard
     # filter removing 100% of prompts that overlap google/IFEval (full instruction or base
@@ -304,7 +334,8 @@ def main() -> None:
             skipped_long += 1
             continue
         kept.append((i, ex, prompt_text))
-    with train_path.open("w", encoding="utf-8") as fh:
+    components_path = args.output_dir / "reward_components.jsonl"
+    with train_path.open("w", encoding="utf-8") as fh, components_path.open("w", encoding="utf-8") as comp_fh:
         for start in range(0, len(kept), args.gen_batch_prompts):
             chunk = kept[start : start + args.gen_batch_prompts]
             try:
@@ -320,16 +351,19 @@ def main() -> None:
                 continue
             for (i, ex, _), completions in zip(chunk, rolled):
                 try:
-                    row = build_group_row(
-                        model, tokenizer, ex, completions,
-                        lam=args.lam, clip_c=args.clip_c, constraint_weight=args.constraint_weight, device=device,
+                    built = build_group_row(
+                        model, teacher, tokenizer, ex, completions,
+                        lam=args.lam, clip_c=args.clip_c, constraint_weight=args.constraint_weight,
+                        distill_weight=args.distill_weight, device=device,
                     )
                 except Exception as exc:
                     errored += 1
                     print(f"train prompt {i + 1}/{len(train_examples)} ERROR {exc!r} — skipped", flush=True)
                     continue
-                if row is not None:
+                if built is not None:
+                    row, components = built
                     _validate_row(row)
+                    comp_fh.write(json.dumps(components) + "\n")
                     fh.write(json.dumps(row, ensure_ascii=False) + "\n")
                     fh.flush()
                     train_rows += 1

@@ -11,6 +11,7 @@ Environment (all optional except HF_TOKEN):
   CC_OPD_DATA_REPO    private Hub dataset repo for the data   (required)
   CC_OPD_NUM_IF, CC_OPD_NUM_SYNTHETIC, CC_OPD_NUM_FRESH, CC_OPD_GROUP_SIZE, CC_OPD_MAX_NEW_TOKENS (rollouts),
   CC_OPD_EVAL_MAX_NEW_TOKENS (eval, default 1024), CC_OPD_GEN_BATCH_PROMPTS (prompts per rollout batch), CC_OPD_SEED
+  CC_OPD_TEACHER (default: the student), CC_OPD_CONSTRAINT_WEIGHT, CC_OPD_DISTILL_WEIGHT
   CC_OPD_IFEVAL_LIMIT first N IFEval items to score (0 = all 541); CC_OPD_MAX_STEPS caps training (0 = full epoch)
   CC_OPD_EXTRA_TRAIN_ARGS  extra --key=value overrides for the trainer, space separated
 """
@@ -106,6 +107,9 @@ def main() -> None:
         "--group_size", _env("CC_OPD_GROUP_SIZE", "8"),
         "--max_new_tokens", MAX_NEW_TOKENS, "--seed", SEED,
         "--gen_batch_prompts", _env("CC_OPD_GEN_BATCH_PROMPTS", "32"),
+        "--teacher_name_or_path", _env("CC_OPD_TEACHER", MODEL),
+        "--constraint_weight", _env("CC_OPD_CONSTRAINT_WEIGHT", "1.0"),
+        "--distill_weight", _env("CC_OPD_DISTILL_WEIGHT", "0.0"),
     ])
     limit = int(_env("CC_OPD_IFEVAL_LIMIT", "0"))
     if limit:
