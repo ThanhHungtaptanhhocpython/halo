@@ -68,7 +68,7 @@ run:
   config: "projects/cc_opd/cc_opd_offline_grpo_submit.yaml"
   gpus: 1           # GPUs it needs, 1 to 8, on one node
   hardware: "H200"
-  minutes: null     # how long the command takes on that hardware
+  minutes: 14       # training only, H200, one GPU (the eval command takes longer: 157 min before batching)
 
 # ------------------------------------------------------------------------------------------------------------
 # 3. What you measured                                                                          (every track)
@@ -80,16 +80,20 @@ run:
 result:
   metric: "google/IFEval prompt-strict accuracy (all instructions of a prompt satisfied)"
   unit: "percent"
-  baseline: null    # headline number WITHOUT your change (base commit, or the base model)
-  value: null       # the same WITH it
-  repeats: 3
+  baseline: 78.0    # headline number WITHOUT your change (base commit, or the base model)
+  value: 78.74      # the same WITH it
+  repeats: 1        # greedy decoding is deterministic; the seed only changes training (see notes)
   seed: 42
   conditions: "Qwen3-4B-Instruct-2507 base vs the LoRA adapter; greedy decoding (temperature 0, do_sample=false), max_new_tokens 768, chat template without a second BOS, 541 google/IFEval prompts scored prompt-strict, plus 40 synthetic multi-constraint prompts (constraints.py, seed 9999) scored instruction-accuracy and constraint-satisfaction"
   # Every point you measured, slowdowns included, and every point your category requires. A submission that
   # leaves one out isn't judged. For SFT step time the required points are sequence lengths 1k, 2k, 4k, 8k,
   # 16k and 32k, each at batch size 1 and at the largest batch that fits. Long-context work also needs 64k
   # and 128k.
-  points: []        # - {label: "seq 4k, batch 1", baseline: 41200, value: 48900}
+  points:          # every measured point, H200, one model per run
+  - {label: "IFEval prompt-strict accuracy, 541 prompts", baseline: 78.0, value: 78.74}
+  - {label: "IFEval instruction-level accuracy, 541 prompts", baseline: 83.76, value: 84.57}
+  - {label: "fresh_eval instruction accuracy, 40 synthetic multi-constraint prompts", baseline: 90.0, value: 97.5}
+  - {label: "fresh_eval constraint satisfaction, 40 synthetic multi-constraint prompts", baseline: 97.08, value: 99.38}
 
 # ------------------------------------------------------------------------------------------------------------
 # 4. Optimization tracks                                                                         (opt-* only)
@@ -169,8 +173,8 @@ writeup: ""         # address of your writeup on your HuggingFace Space or on Lo
                     # a "Platforms used" section.
 artifacts: []       # paths with logs, traces or profiles
 agents: []          # coding agents used: - {name: "Claude Code", model: "..."}
-notes: "Offline GRPO: prep (prepare_offline_grpo_data.py) writes prompt/completions/rewards ahead of time on GPU; the judged run.command therefore trains directly from the frozen file projects/cc_opd/data/train.jsonl, and the same file is published on HuggingFace. Prep and eval are both token-free. The A100 numbers from an earlier Spaces run are NOT used anywhere: every number reported here comes from the H200 job."
-limitations: "Only instruction-following style constraints are rewarded, so nothing here improves knowledge, math or tool use beyond what the KL anchor preserves; we did not run a full general-capability suite, only a spot check. Verifier scores are heuristic (regex/word counts), so a response can satisfy the checker while reading badly. Two of the 25 IFEval instruction types stay unsupported and are scored neutrally. Prep needs one GPU to roll and score completions; it is not part of the judged command. Training data is small (about 700 prompts) and drawn from two sources, so gains may not transfer to very different instruction styles."
+notes: "Offline GRPO: prep (prepare_offline_grpo_data.py) writes prompt/completions/rewards ahead of time on GPU; the judged run.command therefore trains directly from the frozen file projects/cc_opd/data/train.jsonl, and the same file is published on HuggingFace. Every number comes from HF Job 6b1c121e83f78225c49c7e04 on one H200 (report: https://huggingface.co/ThanhHung2234/ccopd-qwen3-4b-h200-adapter/blob/main/report.json). Decoding is greedy, so seed repeats would be identical; result.repeats is 1 measured end-to-end run at seed 42, and training is the only seeded step. Prep and eval are both token-free. The A100 numbers from an earlier Spaces run are NOT used anywhere: every number reported here comes from the H200 job."
+limitations: "Only instruction-following style constraints are rewarded, so nothing here improves knowledge, math or tool use beyond what the KL anchor preserves; we did not run a full general-capability suite, only a spot check. Verifier scores are heuristic (regex/word counts), so a response can satisfy the checker while reading badly. Two of the 25 IFEval instruction types stay unsupported and are scored neutrally. Prep needs one GPU to roll and score completions; it is not part of the judged command. Training data is small (571 rows from about 700 prompts) and drawn from two sources, so gains may not transfer to very different instruction styles. Two IFEval types got worse: detectable_format:multiple_sections 85.7 -> 78.6 and keywords:letter_frequency 69.7 -> 63.6 (n=14 and n=33, so within a few prompts)."
 # Name the exact model you worked on as `model` under `extra`, by its Hub ID: submissions are compared on the same
 # model and GPU type. If you measured with a reference row, also name it as `reference_row`.
 # Every value under `extra` is a quoted string.
