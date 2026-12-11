@@ -46,7 +46,7 @@ lr_scheduler_type: cosine
 warmup_steps: 5
 
 # --- Sequence lengths ---
-max_prompt_length: 512
+max_prompt_length: 1024          # prep skips rendered prompts over 1024 tokens; train on the prompt the rollouts saw
 max_completion_length: 256
 
 # --- Output ---

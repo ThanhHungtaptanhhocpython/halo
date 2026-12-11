@@ -5,13 +5,13 @@ image holds at /workspace trains. Every stage's log tail and the eval metrics go
 CC_OPD_MODEL_REPO after every stage: the job's disk is deleted when it exits.
 
 Environment (all optional except HF_TOKEN):
-  CC_OPD_MODEL        student and frozen self-teacher        (default mistralai/Ministral-3-3B-Instruct-2512-BF16)
-  CC_OPD_CONFIG       Halo offline-GRPO YAML                  (default projects/cc_opd/cc_opd_offline_grpo_ministral3.yaml)
+  CC_OPD_MODEL        student and frozen self-teacher        (default Qwen/Qwen3-4B-Instruct-2507)
+  CC_OPD_CONFIG       Halo offline-GRPO YAML                  (default projects/cc_opd/cc_opd_offline_grpo_hf.yaml)
   CC_OPD_MODEL_REPO   private Hub repo for adapter + report   (required)
-  CC_OPD_DATA_REPO    private Hub dataset repo for the data   (required)
+  CC_OPD_DATA_REPO    private Hub dataset repo for data + prep checkpoints (required)
   CC_OPD_NUM_IF, CC_OPD_NUM_SYNTHETIC, CC_OPD_NUM_FRESH, CC_OPD_GROUP_SIZE, CC_OPD_MAX_NEW_TOKENS (rollouts),
-  CC_OPD_EVAL_MAX_NEW_TOKENS (eval, default 1024), CC_OPD_GEN_BATCH_PROMPTS (prompts per rollout batch), CC_OPD_SEED
-  CC_OPD_TEACHER (default: the student), CC_OPD_CONSTRAINT_WEIGHT, CC_OPD_DISTILL_WEIGHT
+  CC_OPD_EVAL_MAX_NEW_TOKENS (eval, default 1024), CC_OPD_MAX_PROMPT_TOKENS, CC_OPD_SEED, CC_OPD_UPLOAD_EVERY
+  CC_OPD_CONSTRAINT_WEIGHT
   CC_OPD_IFEVAL_LIMIT first N IFEval items to score (0 = all 541); CC_OPD_MAX_STEPS caps training (0 = full epoch)
   CC_OPD_EXTRA_TRAIN_ARGS  extra --key=value overrides for the trainer, space separated
 """
@@ -39,8 +39,8 @@ def _env(name: str, default: str) -> str:
     return os.environ.get(name) or default
 
 
-MODEL = _env("CC_OPD_MODEL", "mistralai/Ministral-3-3B-Instruct-2512-BF16")
-CONFIG = _env("CC_OPD_CONFIG", "projects/cc_opd/cc_opd_offline_grpo_ministral3.yaml")
+MODEL = _env("CC_OPD_MODEL", "Qwen/Qwen3-4B-Instruct-2507")
+CONFIG = _env("CC_OPD_CONFIG", "projects/cc_opd/cc_opd_offline_grpo_hf.yaml")
 MODEL_REPO = os.environ["CC_OPD_MODEL_REPO"]
 DATA_REPO = os.environ["CC_OPD_DATA_REPO"]
 MAX_NEW_TOKENS = _env("CC_OPD_MAX_NEW_TOKENS", "192")
@@ -114,15 +114,15 @@ def main() -> None:
     _run_stage("prep", [
         py, "projects/cc_opd/prepare_offline_grpo_data.py",
         "--model_name_or_path", MODEL, "--output_dir", str(DATA),
-        "--num_if_prompts", _env("CC_OPD_NUM_IF", "1200"),
-        "--num_synthetic_prompts", _env("CC_OPD_NUM_SYNTHETIC", "400"),
+        "--num_if_prompts", _env("CC_OPD_NUM_IF", "500"),
+        "--num_synthetic_prompts", _env("CC_OPD_NUM_SYNTHETIC", "200"),
         "--num_fresh_eval", _env("CC_OPD_NUM_FRESH", "40"),
         "--group_size", _env("CC_OPD_GROUP_SIZE", "8"),
         "--max_new_tokens", MAX_NEW_TOKENS, "--seed", SEED,
-        "--gen_batch_prompts", _env("CC_OPD_GEN_BATCH_PROMPTS", "32"),
-        "--teacher_name_or_path", _env("CC_OPD_TEACHER", MODEL),
+        "--max_prompt_tokens", _env("CC_OPD_MAX_PROMPT_TOKENS", "1024"),
         "--constraint_weight", _env("CC_OPD_CONSTRAINT_WEIGHT", "1.0"),
-        "--distill_weight", _env("CC_OPD_DISTILL_WEIGHT", "0.0"),
+        "--resume_from", DATA_REPO, "--upload_repo", DATA_REPO,
+        "--upload_every", _env("CC_OPD_UPLOAD_EVERY", "25"),
     ])
     limit = int(_env("CC_OPD_IFEVAL_LIMIT", "0"))
     if limit:
