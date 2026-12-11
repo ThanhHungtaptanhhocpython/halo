@@ -22,6 +22,8 @@ from constraints import (
 from if_data import (
     export_ifeval_json,
     ifeval_filter_set,
+    ifeval_near_dup_ngrams,
+    is_near_dup,
     normalize_text,
     parse_if_multi_row,
     select_if_examples,
@@ -227,6 +229,18 @@ def test_ifeval_overlap_filter() -> None:
     assert stats["dropped_duplicate"] == 1
     assert stats["kept"] == 1
     assert len(examples) == 1 and examples[0].query.startswith("Describe rain.")
+
+    # near-duplicate guard: same wording as an IFEval prompt but not byte-identical
+    grams = ifeval_near_dup_ngrams(ifeval_items)
+    assert is_near_dup("Write a poem about cats please.", grams) is True
+    assert is_near_dup("Explain how gravity bends light.", grams) is False
+    rows_near = [
+        _mock_if_row("Write a poem about cats please.", ["Must rhyme.", "At most 20 words."]),
+        _mock_if_row("Describe rain.", ["Use exactly 3 bullets.", "Include the word 'cloud'."]),
+    ]
+    _, stats_near = select_if_examples(rows_near, num=5, seed=0, ifeval_norm=norm, ifeval_ngrams=grams)
+    assert stats_near["dropped_ifeval_near_dup"] == 1
+    assert stats_near["kept"] == 1
 
 
 def test_ifeval_verifiers() -> None:

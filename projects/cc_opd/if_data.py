@@ -148,6 +148,34 @@ def ifeval_filter_set(items: list[dict[str, Any]]) -> set[str]:
     return {normalize_text(item["prompt"]) for item in items if item.get("prompt")}
 
 
+def _word_ngrams(text: str, n: int) -> set[tuple[str, ...]]:
+    words = normalize_text(text).split()
+    return {tuple(words[i : i + n]) for i in range(max(len(words) - n + 1, 0))}
+
+
+def ifeval_near_dup_ngrams(items: list[dict[str, Any]], n: int = 5) -> list[set[tuple[str, ...]]]:
+    """Word n-grams per IFEval prompt: the judges also check near-duplicates, not just exact text."""
+    return [_word_ngrams(item["prompt"], n) for item in items if item.get("prompt")]
+
+
+def is_near_dup(
+    text: str, ifeval_ngrams: list[set[tuple[str, ...]]], *, n: int = 5, threshold: float = 0.8
+) -> bool:
+    """True when some IFEval prompt shares at least ``threshold`` of the shorter side's n-grams.
+
+    Containment rather than Jaccard: a short training prompt copied from a long IFEval prompt (or the
+    reverse) is a near-duplicate even though the two sets differ in size.
+    """
+    grams = _word_ngrams(text, n)
+    if not grams or not ifeval_ngrams:
+        return False
+    for ref in ifeval_ngrams:
+        shared = len(grams & ref)
+        if shared and shared / min(len(grams), len(ref)) >= threshold:
+            return True
+    return False
+
+
 def select_if_examples(
     raw_rows: list[dict[str, Any]],
     num: int,
@@ -156,6 +184,8 @@ def select_if_examples(
     min_constraints: int = 2,
     max_constraints: int = 5,
     ifeval_norm: set[str] | None = None,
+    ifeval_ngrams: list[set[tuple[str, ...]]] | None = None,
+    near_dup_threshold: float = 0.8,
 ) -> tuple[list[MultiConstraintExample], dict[str, int]]:
     """Parse, filter and sample IF_multi_constraints rows into training examples.
 
@@ -167,6 +197,7 @@ def select_if_examples(
         "total_rows": len(raw_rows),
         "dropped_constraint_count": 0,
         "dropped_ifeval_overlap": 0,
+        "dropped_ifeval_near_dup": 0,
         "dropped_duplicate": 0,
         "kept": 0,
     }
@@ -182,6 +213,12 @@ def select_if_examples(
         if ifeval_norm is not None:
             if normalize_text(parsed["instruction"]) in ifeval_norm or normalize_text(parsed["base_prompt"]) in ifeval_norm:
                 stats["dropped_ifeval_overlap"] += 1
+                continue
+        if ifeval_ngrams and near_dup_threshold > 0:
+            if is_near_dup(parsed["instruction"], ifeval_ngrams, threshold=near_dup_threshold) or is_near_dup(
+                parsed["base_prompt"], ifeval_ngrams, threshold=near_dup_threshold
+            ):
+                stats["dropped_ifeval_near_dup"] += 1
                 continue
         norm = normalize_text(parsed["instruction"])
         if norm in seen:

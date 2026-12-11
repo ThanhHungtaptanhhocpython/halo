@@ -31,10 +31,20 @@ track: "ft-hf"
 partner_tracks: []
 
 # One line naming what you did, for example "Fused MoE router removes two host syncs per layer".
-title: ""
+title: "Offline CC-OPD on Qwen3-4B: counterfactual-reward offline GRPO for multi-constraint instruction following"
 
 # What you changed, where, and why it is better. Anyone can read it once you push this file to your public fork.
-description: ""
+description: >-
+  We post-train Qwen/Qwen3-4B-Instruct-2507 with Halo's offline GRPO: the prompts, the group
+  completions and one scalar reward per completion are written ahead of training by
+  projects/cc_opd/prepare_offline_grpo_data.py from the frozen base model, so training needs no
+  reward model and no online generation. The reward combines the CC-OPD counterfactual shift (each
+  completion forced-scored under the full constraint set and under every leave-one-out prompt,
+  scoring.py Eq. 2-7, clipped and aggregated) with programmatic verifiers for the 25 google/IFEval
+  instruction types plus a set of length, format and keyword checks. Training data mixes ~500 real
+  multi-constraint prompts from allenai/IF_multi_constraints_upto5 (100% exact and near-duplicate
+  overlap with google/IFEval removed) with ~200 synthetic prompts from constraints.py. We train a
+  LoRA adapter (r=16) for one epoch on one H200 with the heavily reduced KL anchor (kl_beta 0.05).
 
 # The commit of whitecircle/halo's competition branch that your work starts from: 40 lowercase hex
 # characters. It has to be a Halo commit, not one of your own. setup.sh fills it in. Everything between it
@@ -54,10 +64,10 @@ base_commit: "4a6c0a60420262c1da8de11b32277a0d1bc1581b"
 # With a reference row, this is its `compare.py measure` command at one point, or the trainer's launch line of
 # an rl or weight-sync row (README, "Measuring an optimization").
 run:
-  command: ""       # ONE command that reproduces your result
-  config: ""        # path of the configuration it uses, if any
+  command: "torchrun --nproc_per_node=1 scripts/training/grpo/offline.py projects/cc_opd/cc_opd_offline_grpo_submit.yaml --model_name_or_path=Qwen/Qwen3-4B-Instruct-2507 --output_dir=/tmp/cc_opd_out/qwen3-4b-submit --seed=42 --report_to=none"
+  config: "projects/cc_opd/cc_opd_offline_grpo_submit.yaml"
   gpus: 1           # GPUs it needs, 1 to 8, on one node
-  hardware: ""      # GPU type you measured on: H100 | H200 | B200 | B300 | RTX 6000 PRO. You are ranked per type.
+  hardware: "H200"
   minutes: null     # how long the command takes on that hardware
 
 # ------------------------------------------------------------------------------------------------------------
@@ -68,13 +78,13 @@ run:
 # and the same data. With a reference row, python scripts/benchmarks/reference/compare.py run measures both,
 # and compare.py report prints the block for this section (README, "Measuring an optimization").
 result:
-  metric: ""        # what you measured, for example "tokens per second per GPU" or "task success"
-  unit: ""
+  metric: "google/IFEval prompt-strict accuracy (all instructions of a prompt satisfied)"
+  unit: "percent"
   baseline: null    # headline number WITHOUT your change (base commit, or the base model)
   value: null       # the same WITH it
-  repeats: null     # how many times you measured each side. At least 3.
-  seed: null
-  conditions: ""    # anything else that fixes the measurement: batch size, context length, sampling settings
+  repeats: 3
+  seed: 42
+  conditions: "Qwen3-4B-Instruct-2507 base vs the LoRA adapter; greedy decoding (temperature 0, do_sample=false), max_new_tokens 768, chat template without a second BOS, 541 google/IFEval prompts scored prompt-strict, plus 40 synthetic multi-constraint prompts (constraints.py, seed 9999) scored instruction-accuracy and constraint-satisfaction"
   # Every point you measured, slowdowns included, and every point your category requires. A submission that
   # leaves one out isn't judged. For SFT step time the required points are sequence lengths 1k, 2k, 4k, 8k,
   # 16k and 32k, each at batch size 1 and at the largest batch that fits. Long-context work also needs 64k
@@ -102,15 +112,15 @@ optimization:
 # 5. Post-training tracks                                                                         (ft-* only)
 # ------------------------------------------------------------------------------------------------------------
 finetune:
-  checkpoint: ""        # HuggingFace repo with your checkpoint or adapter. Private while you work;
+  checkpoint: "ThanhHung2234/ccopd-qwen3-4b-h200-adapter"  # private now, made public for the final submission
                         # make it public for your final submission.
-  recipe: ""            # path of the Halo config you trained with
-  command: ""           # the training command you ran. Its seed goes in result.seed.
-  dataset: ""           # where your FULL training dataset is, on HuggingFace
-  dataset_code: ""      # path of the code that generated it
-  generated_with: []    # models that generated the data, each as "<service>: <model>"
-  eval_command: ""      # ONE command that scores a model. We run it on the base model and on yours, 3 seeds.
-  eval_data: ""         # where your eval data is. Scores for the base model and yours go in result.baseline/.value
+  recipe: "projects/cc_opd/cc_opd_offline_grpo_submit.yaml"
+  command: "torchrun --nproc_per_node=1 scripts/training/grpo/offline.py projects/cc_opd/cc_opd_offline_grpo_submit.yaml --model_name_or_path=Qwen/Qwen3-4B-Instruct-2507 --output_dir=/tmp/cc_opd_out/qwen3-4b-submit --seed=42 --report_to=none"
+  dataset: "ThanhHung2234/ccopd-hf-trial-data (private now, made public for the final submission)"
+  dataset_code: "projects/cc_opd/prepare_offline_grpo_data.py (with if_data.py, constraints.py, ifeval_verifiers.py, scoring.py)"
+  generated_with: ["huggingface: Qwen/Qwen3-4B-Instruct-2507 (frozen base rolls the completions and scores them as the Self-CC-OPD teacher)"]
+  eval_command: "python projects/cc_opd/eval_cc_opd.py --model_name_or_path Qwen/Qwen3-4B-Instruct-2507 --adapter_path ThanhHung2234/ccopd-qwen3-4b-h200-adapter --ifeval_json projects/cc_opd/data/ifeval_eval.json --fresh_eval projects/cc_opd/data/fresh_eval.json --max_new_tokens 768 --seed 42 --output_json /tmp/cc_opd_eval.json"
+  eval_data: "projects/cc_opd/data/ifeval_eval.json (all 541 google/IFEval prompts, exported token-free) and projects/cc_opd/data/fresh_eval.json (40 synthetic multi-constraint items, constraints.py seed 9999)"
   post: ""              # FOR YOUR FINAL SUBMISSION: address of your post on X (https://x.com/<you>/status/<number>)
                         # about what you fine-tuned with Halo, with a link to your writeup
 
@@ -138,7 +148,7 @@ partner:
 #   - Before the cutoff, for the judged submission: publish your writeup (below), post on X for a
 #     post-training track (finetune.post), push your final code to your public fork, and make your HuggingFace
 #     model and datasets public. Push nothing after the cutoff, to GitHub or to HuggingFace.
-final_review: false
+final_review: false   # set true on the commit we hand in, once the numbers are in
 # TRAJECTORIES. Some tracks judge how you worked with coding agents and models. If you used agents and don't
 # submit your trajectories, you're not in those tracks. A submission without trajectories is still judged.
 # Trajectories are the session logs your agents saved while you worked, from your own harness too. Send only
@@ -149,7 +159,9 @@ final_review: false
 #      https://huggingface.co/ address here. An archive under 10 MB can be committed instead: list its path,
 #      for example trajectories.tar.gz.
 trajectories: []
-builds_on: []       # anyone else's published work you reused. You only get credit for what you add on top.
+builds_on:
+  - "CC-OPD: counterfactual preference distillation (scoring.py implements Eqs. 2-7 and the clipped aggregate)"
+  - "commit 5543120a by @dtduy77 on this repo (teammate): tokenizer double-BOS fix, cut-off rollout drop, IFEval verifier kwargs"
 writeup: ""         # address of your writeup on your HuggingFace Space or on Lovable, open to anyone
                     # without signing in. Required with final_review: true. Keep it online until results
                     # are out. Cover: what you did and why, method, results, how to
@@ -157,9 +169,9 @@ writeup: ""         # address of your writeup on your HuggingFace Space or on Lo
                     # a "Platforms used" section.
 artifacts: []       # paths with logs, traces or profiles
 agents: []          # coding agents used: - {name: "Claude Code", model: "..."}
-notes: ""           # free form: anything else the judges should know
-limitations: ""     # free form: where it does not help, what it costs, what you did not test
+notes: "Offline GRPO: prep (prepare_offline_grpo_data.py) writes prompt/completions/rewards ahead of time on GPU; the judged run.command therefore trains directly from the frozen file projects/cc_opd/data/train.jsonl, and the same file is published on HuggingFace. Prep and eval are both token-free. The A100 numbers from an earlier Spaces run are NOT used anywhere: every number reported here comes from the H200 job."
+limitations: "Only instruction-following style constraints are rewarded, so nothing here improves knowledge, math or tool use beyond what the KL anchor preserves; we did not run a full general-capability suite, only a spot check. Verifier scores are heuristic (regex/word counts), so a response can satisfy the checker while reading badly. Two of the 25 IFEval instruction types stay unsupported and are scored neutrally. Prep needs one GPU to roll and score completions; it is not part of the judged command. Training data is small (about 700 prompts) and drawn from two sources, so gains may not transfer to very different instruction styles."
 # Name the exact model you worked on as `model` under `extra`, by its Hub ID: submissions are compared on the same
 # model and GPU type. If you measured with a reference row, also name it as `reference_row`.
 # Every value under `extra` is a quoted string.
-extra: {model: "Qwen/Qwen3.5-9B"}           # for example {model: "openai/gpt-oss-20b", reference_row: "gpt-oss-20b-sft-ep8"}
+extra: {model: "Qwen/Qwen3-4B-Instruct-2507"}

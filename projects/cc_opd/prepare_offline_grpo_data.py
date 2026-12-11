@@ -35,6 +35,7 @@ from constraints import (  # noqa: E402
 from if_data import (  # noqa: E402
     export_ifeval_json,
     ifeval_filter_set,
+    ifeval_near_dup_ngrams,
     load_ifeval_items,
     load_raw_if_multi_rows,
     select_if_examples,
@@ -287,6 +288,9 @@ def main() -> None:
                         help="HF dataset id or local .jsonl used for the overlap filter and the eval export")
     parser.add_argument("--if_min_constraints", type=int, default=2)
     parser.add_argument("--if_max_constraints", type=int, default=5)
+    parser.add_argument("--ifeval_near_dup_threshold", type=float, default=0.8,
+                        help="drop a training prompt when this share of its 5-grams also occur in an IFEval "
+                             "prompt (near-duplicate guard, 0 disables)")
     parser.add_argument("--num_fresh_eval", type=int, default=40)
     parser.add_argument("--group_size", type=int, default=8)
     parser.add_argument("--max_new_tokens", type=int, default=192)
@@ -320,6 +324,7 @@ def main() -> None:
     # prompt, normalized), plus the synthetic generator from constraints.py.
     ifeval_items = load_ifeval_items(args.ifeval_source)
     ifeval_norm = ifeval_filter_set(ifeval_items)
+    ifeval_ngrams = ifeval_near_dup_ngrams(ifeval_items)
     raw_if_rows = load_raw_if_multi_rows(args.if_source)
     if_examples, if_stats = select_if_examples(
         raw_if_rows,
@@ -328,6 +333,8 @@ def main() -> None:
         min_constraints=args.if_min_constraints,
         max_constraints=args.if_max_constraints,
         ifeval_norm=ifeval_norm,
+        ifeval_ngrams=ifeval_ngrams,
+        near_dup_threshold=args.ifeval_near_dup_threshold,
     )
     synthetic_examples = generate_multi_constraint_dataset(args.num_synthetic_prompts, seed=args.seed)
     train_examples = synthetic_examples + if_examples

@@ -1,0 +1,74 @@
+# CC-OPD submission config: Halo offline GRPO on Qwen3-4B-Instruct-2507 (LoRA, single H200/H100 node).
+#
+# Judged command (competition/submission.yaml `run.command`), from a clean checkout on the public
+# Halo 1.3.0 image, no token, no upload:
+#
+#   torchrun --nproc_per_node=1 scripts/training/grpo/offline.py \
+#     projects/cc_opd/cc_opd_offline_grpo_submit.yaml \
+#     --model_name_or_path=Qwen/Qwen3-4B-Instruct-2507 \
+#     --output_dir=/tmp/cc_opd_out/qwen3-4b-submit --seed=42
+#
+# The dataset is the frozen offline-GRPO file this repo ships (prompts, group completions and the
+# counterfactual+verifier rewards), written by projects/cc_opd/prepare_offline_grpo_data.py.
+
+# --- Model ---
+model_name_or_path: Qwen/Qwen3-4B-Instruct-2507
+use_liger_kernel: false
+
+# --- Dataset (frozen, committed: offline-GRPO rows prompt/completions/rewards) ---
+dataset:
+- projects/cc_opd/data/train.jsonl
+test_size: 0.05
+
+# --- Offline GRPO hyperparameters ---
+loss_type: dapo                  # token mean over every row of the optimizer step, each weighted 1/group_size
+kl_beta: 0.05                    # small KL anchor to the frozen base (Self-CC-OPD teacher); 1.0 pins the policy
+advantage_method: z_norm
+drop_degenerate_groups: true
+
+# --- LoRA (PEFT reference = base with adapters disabled = the Self-CC-OPD teacher) ---
+use_peft: true
+lora_r: 16
+lora_alpha: 32
+lora_target_modules:
+- q_proj
+- k_proj
+- v_proj
+- o_proj
+- gate_proj
+- up_proj
+- down_proj
+
+# --- Training ---
+per_device_train_batch_size: 2
+per_device_eval_batch_size: 2
+num_train_epochs: 1.0
+gradient_accumulation_steps: 8
+gradient_checkpointing: true
+gradient_checkpointing_kwargs:
+  use_reentrant: false
+learning_rate: 5.0e-05
+lr_scheduler_type: cosine
+warmup_steps: 5
+
+# --- Sequence lengths (prep skipped prompts over 1024 tokens; answers get 768) ---
+max_prompt_length: 1024
+max_completion_length: 768
+
+# --- Output ---
+output_dir: /tmp/cc_opd_out/qwen3-4b-submit
+save_strategy: epoch
+save_only_model: true
+
+# --- Logging ---
+logging_steps: 5
+logging_first_step: true
+report_to: none
+
+# --- Data ---
+dataloader_num_workers: 2
+remove_unused_columns: false
+dataloader_drop_last: false
+
+# No mid-run generation eval: the judged metric comes from finetune.eval_command.
+generate_eval_examples: false

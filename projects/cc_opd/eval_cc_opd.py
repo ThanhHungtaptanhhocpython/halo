@@ -25,6 +25,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import random
 import sys
 from collections import Counter
 from pathlib import Path
@@ -76,21 +77,31 @@ def _resolve_adapter_path(adapter_path: str) -> str:
     return adapter_path
 
 
-def _generate(model, tokenizer, instruction: str, max_new_tokens: int, device: torch.device) -> str:
+def _generate(
+    model, tokenizer, instruction: str, max_new_tokens: int, device: torch.device, *, temperature: float = 0.0
+) -> str:
     prompt = tokenizer.apply_chat_template(
         [{"role": "user", "content": instruction}], tokenize=False, add_generation_prompt=True
     )
     inputs = tokenizer(prompt, return_tensors="pt", add_special_tokens=False).to(device)
     with torch.no_grad():
-        out_ids = model.generate(**inputs, max_new_tokens=max_new_tokens, do_sample=False)
+        out_ids = model.generate(
+            **inputs,
+            max_new_tokens=max_new_tokens,
+            do_sample=temperature > 0,
+            temperature=temperature if temperature > 0 else None,
+            pad_token_id=tokenizer.pad_token_id,
+        )
     return tokenizer.decode(out_ids[0, inputs["input_ids"].shape[1] :], skip_special_tokens=True)
 
 
-def _score_fresh(model, tokenizer, examples, max_new_tokens: int, device: torch.device) -> dict:
+def _score_fresh(
+    model, tokenizer, examples, max_new_tokens: int, device: torch.device, *, temperature: float = 0.0
+) -> dict:
     instruction_hits, frac_sum = 0, 0.0
     for query, specs in examples:
         instruction = build_instruction(query, specs)
-        response = _generate(model, tokenizer, instruction, max_new_tokens, device)
+        response = _generate(model, tokenizer, instruction, max_new_tokens, device, temperature=temperature)
         all_ok, frac = verify_all_constraints(response, specs)
         instruction_hits += int(all_ok)
         frac_sum += frac
@@ -102,13 +113,15 @@ def _score_fresh(model, tokenizer, examples, max_new_tokens: int, device: torch.
     }
 
 
-def _score_ifeval(model, tokenizer, items, max_new_tokens: int, device: torch.device) -> dict:
+def _score_ifeval(
+    model, tokenizer, items, max_new_tokens: int, device: torch.device, *, temperature: float = 0.0
+) -> dict:
     strict_hits, frac_sum = 0, 0.0
     per_type: Counter = Counter()
     per_type_ok: Counter = Counter()
     unsupported = 0
     for prompt, ids, kws in items:
-        response = _generate(model, tokenizer, prompt, max_new_tokens, device)
+        response = _generate(model, tokenizer, prompt, max_new_tokens, device, temperature=temperature)
         all_ok, frac, details = verify_instruction_list(response, ids, kws)
         strict_hits += int(all_ok)
         frac_sum += frac
@@ -138,11 +151,20 @@ def main() -> None:
     parser.add_argument("--fresh_eval", type=Path, default=None, help="fresh_eval.json from the prep step")
     parser.add_argument("--ifeval_json", type=Path, default=None,
                         help="local google/IFEval export (ifeval_eval.json) — no HF token needed")
-    parser.add_argument("--max_new_tokens", type=int, default=192)
+    parser.add_argument("--max_new_tokens", type=int, default=768)
+    parser.add_argument("--seed", type=int, default=42,
+                        help="seed for sampling; greedy (temperature 0) makes it cosmetic but the judges vary it")
+    parser.add_argument("--temperature", type=float, default=0.0, help="0 = greedy; >0 samples with --seed")
+    parser.add_argument("--limit", type=int, default=0, help="score only the first N items (0 = all)")
     parser.add_argument("--output_json", type=Path, default=None)
     args = parser.parse_args()
     if args.fresh_eval is None and args.ifeval_json is None:
         parser.error("pass at least one of --fresh_eval / --ifeval_json")
+
+    random.seed(args.seed)
+    torch.manual_seed(args.seed)
+    if torch.cuda.is_available():
+        torch.cuda.manual_seed_all(args.seed)
 
     device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
     dtype = torch.bfloat16 if device.type == "cuda" else torch.float32
@@ -158,14 +180,22 @@ def main() -> None:
     model.to(device)
     model.eval()
 
-    metrics: dict = {"model": args.model_name_or_path, "adapter": args.adapter_path}
+    metrics: dict = {
+        "model": args.model_name_or_path,
+        "adapter": args.adapter_path,
+        "seed": args.seed,
+        "temperature": args.temperature,
+        "max_new_tokens": args.max_new_tokens,
+    }
     if args.fresh_eval is not None:
         metrics["fresh_eval"] = _score_fresh(
-            model, tokenizer, _load_examples(args.fresh_eval), args.max_new_tokens, device
+            model, tokenizer, _load_examples(args.fresh_eval)[: args.limit or None], args.max_new_tokens, device,
+            temperature=args.temperature,
         )
     if args.ifeval_json is not None:
         metrics["ifeval"] = _score_ifeval(
-            model, tokenizer, _load_ifeval_items(args.ifeval_json), args.max_new_tokens, device
+            model, tokenizer, _load_ifeval_items(args.ifeval_json)[: args.limit or None], args.max_new_tokens, device,
+            temperature=args.temperature,
         )
     print(json.dumps(metrics, indent=2, ensure_ascii=False))
     if args.output_json:

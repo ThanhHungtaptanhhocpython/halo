@@ -1,0 +1,831 @@
+{
+  "model": "synthetic",
+  "seed": 10041,
+  "examples": [
+    {
+      "id": "mc_00000",
+      "query": "Summarize how photosynthesis converts sunlight into chemical energy.",
+      "constraints": [
+        {
+          "kind": "min_words",
+          "value": 20,
+          "clause": "Write at least 20 words."
+        },
+        {
+          "kind": "include_keyword",
+          "value": "data",
+          "clause": "Include the word 'data' at least once."
+        },
+        {
+          "kind": "forbid_word",
+          "value": "always",
+          "clause": "Do not use the word 'always'."
+        }
+      ]
+    },
+    {
+      "id": "mc_00001",
+      "query": "Summarize how photosynthesis converts sunlight into chemical energy.",
+      "constraints": [
+        {
+          "kind": "forbid_word",
+          "value": "actually",
+          "clause": "Do not use the word 'actually'."
+        },
+        {
+          "kind": "max_words",
+          "value": 45,
+          "clause": "Use at most 45 words."
+        }
+      ]
+    },
+    {
+      "id": "mc_00002",
+      "query": "Explain why indexing speeds up database queries.",
+      "constraints": [
+        {
+          "kind": "max_words",
+          "value": 60,
+          "clause": "Use at most 60 words."
+        },
+        {
+          "kind": "include_keyword",
+          "value": "process",
+          "clause": "Include the word 'process' at least once."
+        },
+        {
+          "kind": "forbid_word",
+          "value": "never",
+          "clause": "Do not use the word 'never'."
+        },
+        {
+          "kind": "min_words",
+          "value": 25,
+          "clause": "Write at least 25 words."
+        }
+      ]
+    },
+    {
+      "id": "mc_00003",
+      "query": "Describe two benefits and one risk of remote work.",
+      "constraints": [
+        {
+          "kind": "min_words",
+          "value": 20,
+          "clause": "Write at least 20 words."
+        },
+        {
+          "kind": "json_format",
+          "value": "dict",
+          "clause": "Respond strictly as a valid JSON object."
+        }
+      ]
+    },
+    {
+      "id": "mc_00004",
+      "query": "Describe the main differences between RAM and SSD storage.",
+      "constraints": [
+        {
+          "kind": "max_words",
+          "value": 45,
+          "clause": "Use at most 45 words."
+        },
+        {
+          "kind": "min_words",
+          "value": 20,
+          "clause": "Write at least 20 words."
+        },
+        {
+          "kind": "include_keyword",
+          "value": "efficiency",
+          "clause": "Include the word 'efficiency' at least once."
+        }
+      ]
+    },
+    {
+      "id": "mc_00005",
+      "query": "Explain why indexing speeds up database queries.",
+      "constraints": [
+        {
+          "kind": "min_words",
+          "value": 20,
+          "clause": "Write at least 20 words."
+        },
+        {
+          "kind": "include_keyword",
+          "value": "speed",
+          "clause": "Include the word 'speed' at least once."
+        },
+        {
+          "kind": "max_words",
+          "value": 80,
+          "clause": "Use at most 80 words."
+        },
+        {
+          "kind": "bullet_count",
+          "value": 4,
+          "clause": "Format the answer as exactly 4 bullet points starting with '- '."
+        }
+      ]
+    },
+    {
+      "id": "mc_00006",
+      "query": "Explain what causes ocean tides on Earth.",
+      "constraints": [
+        {
+          "kind": "include_keyword",
+          "value": "speed",
+          "clause": "Include the word 'speed' at least once."
+        },
+        {
+          "kind": "forbid_word",
+          "value": "actually",
+          "clause": "Do not use the word 'actually'."
+        },
+        {
+          "kind": "max_words",
+          "value": 80,
+          "clause": "Use at most 80 words."
+        },
+        {
+          "kind": "json_format",
+          "value": "dict",
+          "clause": "Respond strictly as a valid JSON object."
+        }
+      ]
+    },
+    {
+      "id": "mc_00007",
+      "query": "Summarize how photosynthesis converts sunlight into chemical energy.",
+      "constraints": [
+        {
+          "kind": "bullet_count",
+          "value": 4,
+          "clause": "Format the answer as exactly 4 bullet points starting with '- '."
+        },
+        {
+          "kind": "min_words",
+          "value": 20,
+          "clause": "Write at least 20 words."
+        },
+        {
+          "kind": "forbid_word",
+          "value": "simply",
+          "clause": "Do not use the word 'simply'."
+        }
+      ]
+    },
+    {
+      "id": "mc_00008",
+      "query": "Summarize how photosynthesis converts sunlight into chemical energy.",
+      "constraints": [
+        {
+          "kind": "include_keyword",
+          "value": "light",
+          "clause": "Include the word 'light' at least once."
+        },
+        {
+          "kind": "bullet_count",
+          "value": 2,
+          "clause": "Format the answer as exactly 2 bullet points starting with '- '."
+        },
+        {
+          "kind": "max_words",
+          "value": 45,
+          "clause": "Use at most 45 words."
+        },
+        {
+          "kind": "min_words",
+          "value": 15,
+          "clause": "Write at least 15 words."
+        }
+      ]
+    },
+    {
+      "id": "mc_00009",
+      "query": "Explain why the sky appears blue during the day.",
+      "constraints": [
+        {
+          "kind": "min_words",
+          "value": 20,
+          "clause": "Write at least 20 words."
+        },
+        {
+          "kind": "include_keyword",
+          "value": "process",
+          "clause": "Include the word 'process' at least once."
+        },
+        {
+          "kind": "max_words",
+          "value": 60,
+          "clause": "Use at most 60 words."
+        },
+        {
+          "kind": "bullet_count",
+          "value": 2,
+          "clause": "Format the answer as exactly 2 bullet points starting with '- '."
+        }
+      ]
+    },
+    {
+      "id": "mc_00010",
+      "query": "Describe the main differences between RAM and SSD storage.",
+      "constraints": [
+        {
+          "kind": "max_words",
+          "value": 80,
+          "clause": "Use at most 80 words."
+        },
+        {
+          "kind": "include_keyword",
+          "value": "data",
+          "clause": "Include the word 'data' at least once."
+        }
+      ]
+    },
+    {
+      "id": "mc_00011",
+      "query": "Summarize how photosynthesis converts sunlight into chemical energy.",
+      "constraints": [
+        {
+          "kind": "bullet_count",
+          "value": 4,
+          "clause": "Format the answer as exactly 4 bullet points starting with '- '."
+        },
+        {
+          "kind": "forbid_word",
+          "value": "obviously",
+          "clause": "Do not use the word 'obviously'."
+        }
+      ]
+    },
+    {
+      "id": "mc_00012",
+      "query": "Give a brief overview of how vaccines train the immune system.",
+      "constraints": [
+        {
+          "kind": "max_words",
+          "value": 45,
+          "clause": "Use at most 45 words."
+        },
+        {
+          "kind": "forbid_word",
+          "value": "literally",
+          "clause": "Do not use the word 'literally'."
+        }
+      ]
+    },
+    {
+      "id": "mc_00013",
+      "query": "Give a brief overview of how vaccines train the immune system.",
+      "constraints": [
+        {
+          "kind": "include_keyword",
+          "value": "light",
+          "clause": "Include the word 'light' at least once."
+        },
+        {
+          "kind": "bullet_count",
+          "value": 3,
+          "clause": "Format the answer as exactly 3 bullet points starting with '- '."
+        },
+        {
+          "kind": "forbid_word",
+          "value": "obviously",
+          "clause": "Do not use the word 'obviously'."
+        },
+        {
+          "kind": "max_words",
+          "value": 45,
+          "clause": "Use at most 45 words."
+        }
+      ]
+    },
+    {
+      "id": "mc_00014",
+      "query": "Explain why the sky appears blue during the day.",
+      "constraints": [
+        {
+          "kind": "bullet_count",
+          "value": 3,
+          "clause": "Format the answer as exactly 3 bullet points starting with '- '."
+        },
+        {
+          "kind": "forbid_word",
+          "value": "basically",
+          "clause": "Do not use the word 'basically'."
+        },
+        {
+          "kind": "max_words",
+          "value": 60,
+          "clause": "Use at most 60 words."
+        },
+        {
+          "kind": "include_keyword",
+          "value": "system",
+          "clause": "Include the word 'system' at least once."
+        }
+      ]
+    },
+    {
+      "id": "mc_00015",
+      "query": "Summarize three practical ways to reduce household electricity consumption.",
+      "constraints": [
+        {
+          "kind": "max_words",
+          "value": 60,
+          "clause": "Use at most 60 words."
+        },
+        {
+          "kind": "json_format",
+          "value": "dict",
+          "clause": "Respond strictly as a valid JSON object."
+        }
+      ]
+    },
+    {
+      "id": "mc_00016",
+      "query": "Describe the main differences between RAM and SSD storage.",
+      "constraints": [
+        {
+          "kind": "max_words",
+          "value": 80,
+          "clause": "Use at most 80 words."
+        },
+        {
+          "kind": "bullet_count",
+          "value": 4,
+          "clause": "Format the answer as exactly 4 bullet points starting with '- '."
+        }
+      ]
+    },
+    {
+      "id": "mc_00017",
+      "query": "Explain why indexing speeds up database queries.",
+      "constraints": [
+        {
+          "kind": "max_words",
+          "value": 45,
+          "clause": "Use at most 45 words."
+        },
+        {
+          "kind": "min_words",
+          "value": 15,
+          "clause": "Write at least 15 words."
+        },
+        {
+          "kind": "bullet_count",
+          "value": 4,
+          "clause": "Format the answer as exactly 4 bullet points starting with '- '."
+        }
+      ]
+    },
+    {
+      "id": "mc_00018",
+      "query": "Summarize how photosynthesis converts sunlight into chemical energy.",
+      "constraints": [
+        {
+          "kind": "forbid_word",
+          "value": "basically",
+          "clause": "Do not use the word 'basically'."
+        },
+        {
+          "kind": "json_format",
+          "value": "dict",
+          "clause": "Respond strictly as a valid JSON object."
+        },
+        {
+          "kind": "include_keyword",
+          "value": "balance",
+          "clause": "Include the word 'balance' at least once."
+        }
+      ]
+    },
+    {
+      "id": "mc_00019",
+      "query": "Explain why indexing speeds up database queries.",
+      "constraints": [
+        {
+          "kind": "include_keyword",
+          "value": "process",
+          "clause": "Include the word 'process' at least once."
+        },
+        {
+          "kind": "min_words",
+          "value": 20,
+          "clause": "Write at least 20 words."
+        },
+        {
+          "kind": "max_words",
+          "value": 80,
+          "clause": "Use at most 80 words."
+        },
+        {
+          "kind": "forbid_word",
+          "value": "simply",
+          "clause": "Do not use the word 'simply'."
+        }
+      ]
+    },
+    {
+      "id": "mc_00020",
+      "query": "Summarize how photosynthesis converts sunlight into chemical energy.",
+      "constraints": [
+        {
+          "kind": "min_words",
+          "value": 20,
+          "clause": "Write at least 20 words."
+        },
+        {
+          "kind": "max_words",
+          "value": 80,
+          "clause": "Use at most 80 words."
+        },
+        {
+          "kind": "forbid_word",
+          "value": "obviously",
+          "clause": "Do not use the word 'obviously'."
+        },
+        {
+          "kind": "include_keyword",
+          "value": "energy",
+          "clause": "Include the word 'energy' at least once."
+        }
+      ]
+    },
+    {
+      "id": "mc_00021",
+      "query": "Give a brief overview of how vaccines train the immune system.",
+      "constraints": [
+        {
+          "kind": "forbid_word",
+          "value": "never",
+          "clause": "Do not use the word 'never'."
+        },
+        {
+          "kind": "include_keyword",
+          "value": "speed",
+          "clause": "Include the word 'speed' at least once."
+        }
+      ]
+    },
+    {
+      "id": "mc_00022",
+      "query": "Summarize how photosynthesis converts sunlight into chemical energy.",
+      "constraints": [
+        {
+          "kind": "min_words",
+          "value": 25,
+          "clause": "Write at least 25 words."
+        },
+        {
+          "kind": "include_keyword",
+          "value": "process",
+          "clause": "Include the word 'process' at least once."
+        }
+      ]
+    },
+    {
+      "id": "mc_00023",
+      "query": "Explain why the sky appears blue during the day.",
+      "constraints": [
+        {
+          "kind": "bullet_count",
+          "value": 4,
+          "clause": "Format the answer as exactly 4 bullet points starting with '- '."
+        },
+        {
+          "kind": "include_keyword",
+          "value": "speed",
+          "clause": "Include the word 'speed' at least once."
+        },
+        {
+          "kind": "max_words",
+          "value": 80,
+          "clause": "Use at most 80 words."
+        }
+      ]
+    },
+    {
+      "id": "mc_00024",
+      "query": "Explain why indexing speeds up database queries.",
+      "constraints": [
+        {
+          "kind": "bullet_count",
+          "value": 2,
+          "clause": "Format the answer as exactly 2 bullet points starting with '- '."
+        },
+        {
+          "kind": "forbid_word",
+          "value": "simply",
+          "clause": "Do not use the word 'simply'."
+        }
+      ]
+    },
+    {
+      "id": "mc_00025",
+      "query": "Describe two benefits and one risk of remote work.",
+      "constraints": [
+        {
+          "kind": "forbid_word",
+          "value": "obviously",
+          "clause": "Do not use the word 'obviously'."
+        },
+        {
+          "kind": "include_keyword",
+          "value": "speed",
+          "clause": "Include the word 'speed' at least once."
+        }
+      ]
+    },
+    {
+      "id": "mc_00026",
+      "query": "Summarize how photosynthesis converts sunlight into chemical energy.",
+      "constraints": [
+        {
+          "kind": "max_words",
+          "value": 80,
+          "clause": "Use at most 80 words."
+        },
+        {
+          "kind": "min_words",
+          "value": 15,
+          "clause": "Write at least 15 words."
+        }
+      ]
+    },
+    {
+      "id": "mc_00027",
+      "query": "Explain what causes ocean tides on Earth.",
+      "constraints": [
+        {
+          "kind": "include_keyword",
+          "value": "speed",
+          "clause": "Include the word 'speed' at least once."
+        },
+        {
+          "kind": "forbid_word",
+          "value": "simply",
+          "clause": "Do not use the word 'simply'."
+        }
+      ]
+    },
+    {
+      "id": "mc_00028",
+      "query": "Give a brief overview of how vaccines train the immune system.",
+      "constraints": [
+        {
+          "kind": "max_words",
+          "value": 60,
+          "clause": "Use at most 60 words."
+        },
+        {
+          "kind": "bullet_count",
+          "value": 4,
+          "clause": "Format the answer as exactly 4 bullet points starting with '- '."
+        },
+        {
+          "kind": "min_words",
+          "value": 20,
+          "clause": "Write at least 20 words."
+        },
+        {
+          "kind": "forbid_word",
+          "value": "never",
+          "clause": "Do not use the word 'never'."
+        }
+      ]
+    },
+    {
+      "id": "mc_00029",
+      "query": "Summarize how photosynthesis converts sunlight into chemical energy.",
+      "constraints": [
+        {
+          "kind": "min_words",
+          "value": 20,
+          "clause": "Write at least 20 words."
+        },
+        {
+          "kind": "json_format",
+          "value": "dict",
+          "clause": "Respond strictly as a valid JSON object."
+        },
+        {
+          "kind": "include_keyword",
+          "value": "speed",
+          "clause": "Include the word 'speed' at least once."
+        },
+        {
+          "kind": "max_words",
+          "value": 45,
+          "clause": "Use at most 45 words."
+        }
+      ]
+    },
+    {
+      "id": "mc_00030",
+      "query": "Summarize three practical ways to reduce household electricity consumption.",
+      "constraints": [
+        {
+          "kind": "json_format",
+          "value": "dict",
+          "clause": "Respond strictly as a valid JSON object."
+        },
+        {
+          "kind": "max_words",
+          "value": 60,
+          "clause": "Use at most 60 words."
+        },
+        {
+          "kind": "include_keyword",
+          "value": "light",
+          "clause": "Include the word 'light' at least once."
+        }
+      ]
+    },
+    {
+      "id": "mc_00031",
+      "query": "Describe two benefits and one risk of remote work.",
+      "constraints": [
+        {
+          "kind": "include_keyword",
+          "value": "system",
+          "clause": "Include the word 'system' at least once."
+        },
+        {
+          "kind": "forbid_word",
+          "value": "always",
+          "clause": "Do not use the word 'always'."
+        },
+        {
+          "kind": "bullet_count",
+          "value": 3,
+          "clause": "Format the answer as exactly 3 bullet points starting with '- '."
+        }
+      ]
+    },
+    {
+      "id": "mc_00032",
+      "query": "Give a brief overview of how vaccines train the immune system.",
+      "constraints": [
+        {
+          "kind": "include_keyword",
+          "value": "system",
+          "clause": "Include the word 'system' at least once."
+        },
+        {
+          "kind": "min_words",
+          "value": 15,
+          "clause": "Write at least 15 words."
+        },
+        {
+          "kind": "bullet_count",
+          "value": 4,
+          "clause": "Format the answer as exactly 4 bullet points starting with '- '."
+        }
+      ]
+    },
+    {
+      "id": "mc_00033",
+      "query": "Give a brief overview of how vaccines train the immune system.",
+      "constraints": [
+        {
+          "kind": "include_keyword",
+          "value": "balance",
+          "clause": "Include the word 'balance' at least once."
+        },
+        {
+          "kind": "max_words",
+          "value": 45,
+          "clause": "Use at most 45 words."
+        }
+      ]
+    },
+    {
+      "id": "mc_00034",
+      "query": "Give a brief overview of how vaccines train the immune system.",
+      "constraints": [
+        {
+          "kind": "include_keyword",
+          "value": "energy",
+          "clause": "Include the word 'energy' at least once."
+        },
+        {
+          "kind": "bullet_count",
+          "value": 4,
+          "clause": "Format the answer as exactly 4 bullet points starting with '- '."
+        },
+        {
+          "kind": "forbid_word",
+          "value": "basically",
+          "clause": "Do not use the word 'basically'."
+        },
+        {
+          "kind": "max_words",
+          "value": 45,
+          "clause": "Use at most 45 words."
+        }
+      ]
+    },
+    {
+      "id": "mc_00035",
+      "query": "Summarize three practical ways to reduce household electricity consumption.",
+      "constraints": [
+        {
+          "kind": "json_format",
+          "value": "dict",
+          "clause": "Respond strictly as a valid JSON object."
+        },
+        {
+          "kind": "max_words",
+          "value": 80,
+          "clause": "Use at most 80 words."
+        }
+      ]
+    },
+    {
+      "id": "mc_00036",
+      "query": "Describe two benefits and one risk of remote work.",
+      "constraints": [
+        {
+          "kind": "bullet_count",
+          "value": 3,
+          "clause": "Format the answer as exactly 3 bullet points starting with '- '."
+        },
+        {
+          "kind": "forbid_word",
+          "value": "always",
+          "clause": "Do not use the word 'always'."
+        }
+      ]
+    },
+    {
+      "id": "mc_00037",
+      "query": "Summarize three practical ways to reduce household electricity consumption.",
+      "constraints": [
+        {
+          "kind": "min_words",
+          "value": 25,
+          "clause": "Write at least 25 words."
+        },
+        {
+          "kind": "bullet_count",
+          "value": 3,
+          "clause": "Format the answer as exactly 3 bullet points starting with '- '."
+        },
+        {
+          "kind": "max_words",
+          "value": 60,
+          "clause": "Use at most 60 words."
+        },
+        {
+          "kind": "include_keyword",
+          "value": "energy",
+          "clause": "Include the word 'energy' at least once."
+        }
+      ]
+    },
+    {
+      "id": "mc_00038",
+      "query": "Explain why the sky appears blue during the day.",
+      "constraints": [
+        {
+          "kind": "bullet_count",
+          "value": 2,
+          "clause": "Format the answer as exactly 2 bullet points starting with '- '."
+        },
+        {
+          "kind": "forbid_word",
+          "value": "always",
+          "clause": "Do not use the word 'always'."
+        },
+        {
+          "kind": "max_words",
+          "value": 60,
+          "clause": "Use at most 60 words."
+        },
+        {
+          "kind": "include_keyword",
+          "value": "data",
+          "clause": "Include the word 'data' at least once."
+        }
+      ]
+    },
+    {
+      "id": "mc_00039",
+      "query": "Explain what causes ocean tides on Earth.",
+      "constraints": [
+        {
+          "kind": "include_keyword",
+          "value": "system",
+          "clause": "Include the word 'system' at least once."
+        },
+        {
+          "kind": "bullet_count",
+          "value": 3,
+          "clause": "Format the answer as exactly 3 bullet points starting with '- '."
+        }
+      ]
+    }
+  ]
+}
