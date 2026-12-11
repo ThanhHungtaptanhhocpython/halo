@@ -366,6 +366,23 @@ def test_resume_and_row_id() -> None:
         _validate_row(rows[0])
 
 
+def test_batch_order() -> None:
+    from eval_cc_opd import _batch_order
+
+    lengths = [10, 3, 7, 1]
+    batches = _batch_order(lengths, 2)
+    assert batches == [[0, 2], [1, 3]], batches  # longest first, input order preserved inside a batch
+    flat = [i for batch in batches for i in batch]
+    assert sorted(flat) == list(range(len(lengths)))  # every prompt exactly once
+    assert all(len(b) <= 2 for b in batches)
+    assert all(lengths[b[0]] >= lengths[b[-1]] for b in batches)
+
+    single = _batch_order([5, 4, 3], 1)
+    assert single == [[0], [1], [2]]
+    assert _batch_order([], 4) == []
+    assert _batch_order([5, 4], 8) == [[0, 1]]  # one short batch keeps everything
+
+
 def test_resolve_adapter_path() -> None:
     import tempfile
 
@@ -403,6 +420,7 @@ def main() -> None:
     test_ifeval_export_and_eval_loader()
     test_select_if_examples_from_local_jsonl()
     test_resume_and_row_id()
+    test_batch_order()
     test_resolve_adapter_path()
     print("ALL_CC_OPD_CPU_TESTS_PASSED")
 

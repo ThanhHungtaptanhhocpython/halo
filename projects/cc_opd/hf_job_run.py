@@ -46,6 +46,10 @@ DATA_REPO = os.environ["CC_OPD_DATA_REPO"]
 MAX_NEW_TOKENS = _env("CC_OPD_MAX_NEW_TOKENS", "512")
 EVAL_MAX_NEW_TOKENS = _env("CC_OPD_EVAL_MAX_NEW_TOKENS", "768")
 SEED = _env("CC_OPD_SEED", "42")
+EPOCHS = _env("CC_OPD_EPOCHS", "")             # e.g. "3.0": overrides num_train_epochs of the config
+SKIP_PREP = _env("CC_OPD_SKIP_PREP", "0") == "1"   # reuse the frozen train.jsonl already on the Hub
+SKIP_EVAL_BASE = _env("CC_OPD_SKIP_EVAL_BASE", "0") == "1"
+PARITY_CHECK = int(_env("CC_OPD_PARITY_CHECK", "0"))
 
 api = HfApi(token=os.environ["HF_TOKEN"])
 report: dict = {"model": MODEL, "config": CONFIG, "stages": [], "started_unix": time.time()}
@@ -90,6 +94,16 @@ def _upload_adapter() -> None:
     _upload_folder(checkpoints[-1] if checkpoints else OUT, MODEL_REPO)
 
 
+def _download_frozen_data() -> None:
+    """Reuse the prep output already on the Hub: no 68-minute rollout pass before every retrain."""
+    from huggingface_hub import hf_hub_download  # noqa: PLC0415  # lazy
+
+    DATA.mkdir(parents=True, exist_ok=True)
+    for name in ("train.jsonl", "fresh_eval.json", "ifeval_eval.json"):
+        path = hf_hub_download(repo_id=DATA_REPO, repo_type="dataset", filename=name, local_dir=str(DATA))
+        print(f"downloaded {name} -> {path}", flush=True)
+
+
 def _limit_ifeval(limit: int) -> None:
     path = DATA / "ifeval_eval.json"
     payload = json.loads(path.read_text(encoding="utf-8"))
@@ -111,36 +125,46 @@ def main() -> None:
     api.create_repo(DATA_REPO, repo_type="dataset", private=True, exist_ok=True)
     py = sys.executable
 
-    _run_stage("prep", [
-        py, "projects/cc_opd/prepare_offline_grpo_data.py",
-        "--model_name_or_path", MODEL, "--output_dir", str(DATA),
-        "--num_if_prompts", _env("CC_OPD_NUM_IF", "500"),
-        "--num_synthetic_prompts", _env("CC_OPD_NUM_SYNTHETIC", "200"),
-        "--num_fresh_eval", _env("CC_OPD_NUM_FRESH", "40"),
-        "--group_size", _env("CC_OPD_GROUP_SIZE", "8"),
-        "--max_new_tokens", MAX_NEW_TOKENS, "--seed", SEED,
-        "--max_prompt_tokens", _env("CC_OPD_MAX_PROMPT_TOKENS", "1024"),
-        "--constraint_weight", _env("CC_OPD_CONSTRAINT_WEIGHT", "1.0"),
-        "--resume_from", DATA_REPO, "--upload_repo", DATA_REPO,
-        "--upload_every", _env("CC_OPD_UPLOAD_EVERY", "25"),
-    ])
-    limit = int(_env("CC_OPD_IFEVAL_LIMIT", "0"))
-    if limit:
-        _limit_ifeval(limit)
-    _upload_folder(DATA, DATA_REPO, "dataset")
+    if SKIP_PREP:
+        _run_stage("download_data", [py, "-c", "import sys; sys.path.insert(0, 'projects/cc_opd'); "
+                                    "from hf_job_run import _download_frozen_data; _download_frozen_data()"])
+        _upload_folder(DATA, DATA_REPO, "dataset")
+    else:
+        _run_stage("prep", [
+            py, "projects/cc_opd/prepare_offline_grpo_data.py",
+            "--model_name_or_path", MODEL, "--output_dir", str(DATA),
+            "--num_if_prompts", _env("CC_OPD_NUM_IF", "500"),
+            "--num_synthetic_prompts", _env("CC_OPD_NUM_SYNTHETIC", "200"),
+            "--num_fresh_eval", _env("CC_OPD_NUM_FRESH", "40"),
+            "--group_size", _env("CC_OPD_GROUP_SIZE", "8"),
+            "--max_new_tokens", MAX_NEW_TOKENS, "--seed", SEED,
+            "--max_prompt_tokens", _env("CC_OPD_MAX_PROMPT_TOKENS", "1024"),
+            "--constraint_weight", _env("CC_OPD_CONSTRAINT_WEIGHT", "1.0"),
+            "--resume_from", DATA_REPO, "--upload_repo", DATA_REPO,
+            "--upload_every", _env("CC_OPD_UPLOAD_EVERY", "25"),
+        ])
+        limit = int(_env("CC_OPD_IFEVAL_LIMIT", "0"))
+        if limit:
+            _limit_ifeval(limit)
+        _upload_folder(DATA, DATA_REPO, "dataset")
 
     eval_cmd = [
         py, "projects/cc_opd/eval_cc_opd.py", "--model_name_or_path", MODEL,
         "--fresh_eval", str(DATA / "fresh_eval.json"), "--ifeval_json", str(DATA / "ifeval_eval.json"),
-        "--max_new_tokens", EVAL_MAX_NEW_TOKENS,
+        "--max_new_tokens", EVAL_MAX_NEW_TOKENS, "--batch_size", _env("CC_OPD_EVAL_BATCH_SIZE", "16"),
     ]
-    _run_stage("eval_base", eval_cmd + ["--output_json", str(DATA / "eval_base.json")])
-    report["eval_base"] = _eval_metrics("eval_base.json")
+    if SKIP_EVAL_BASE:
+        print("=== STAGE eval_base skipped (baseline already measured)", flush=True)
+    else:
+        _run_stage("eval_base", eval_cmd + ["--output_json", str(DATA / "eval_base.json")])
+        report["eval_base"] = _eval_metrics("eval_base.json")
 
     train_cmd = [
         "torchrun", "--nproc_per_node=1", "scripts/training/grpo/offline.py", CONFIG,
         f"--model_name_or_path={MODEL}", f"--output_dir={OUT}", f"--seed={SEED}",
     ]
+    if EPOCHS:
+        train_cmd.append(f"--num_train_epochs={EPOCHS}")
     max_steps = int(_env("CC_OPD_MAX_STEPS", "0"))
     if max_steps:
         train_cmd.append(f"--max_steps={max_steps}")
@@ -148,7 +172,10 @@ def main() -> None:
     _run_stage("train", train_cmd)
     _upload_adapter()
 
-    _run_stage("eval_adapter", eval_cmd + ["--adapter_path", str(OUT), "--output_json", str(DATA / "eval_adapter.json")])
+    adapter_eval = eval_cmd + ["--adapter_path", str(OUT), "--output_json", str(DATA / "eval_adapter.json")]
+    if PARITY_CHECK:
+        adapter_eval += ["--parity_check", str(PARITY_CHECK)]
+    _run_stage("eval_adapter", adapter_eval)
     report["eval_adapter"] = _eval_metrics("eval_adapter.json")
 
     _upload_folder(DATA, DATA_REPO, "dataset")

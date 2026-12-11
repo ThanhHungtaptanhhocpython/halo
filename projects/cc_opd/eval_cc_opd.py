@@ -95,9 +95,15 @@ def _generate(
     return tokenizer.decode(out_ids[0, inputs["input_ids"].shape[1] :], skip_special_tokens=True)
 
 
+def _batch_order(lengths: list[int], batch_size: int) -> list[list[int]]:
+    """Group indices into batches, longest prompt first so a batch pads as little as possible."""
+    order = sorted(range(len(lengths)), key=lambda i: -lengths[i])
+    return [order[start : start + batch_size] for start in range(0, len(order), batch_size)]
+
+
 def _generate_batch(
     model, tokenizer, instructions: list[str], max_new_tokens: int, device: torch.device, *,
-    batch_size: int = 8, temperature: float = 0.0,
+    batch_size: int = 16, temperature: float = 0.0,
 ) -> list[str]:
     """Generate every instruction, ``batch_size`` at a time, longest first; returns input order.
 
@@ -108,11 +114,11 @@ def _generate_batch(
         tokenizer.apply_chat_template([{"role": "user", "content": inst}], tokenize=False, add_generation_prompt=True)
         for inst in instructions
     ]
-    order = sorted(range(len(prompts)), key=lambda i: -len(prompts[i]))
     responses = [""] * len(prompts)
     tokenizer.padding_side = "left"
-    for start in range(0, len(order), batch_size):
-        idx = order[start : start + batch_size]
+    batches = _batch_order([len(p) for p in prompts], batch_size)
+    done = 0
+    for idx in batches:
         inputs = tokenizer([prompts[i] for i in idx], return_tensors="pt", padding=True, add_special_tokens=False).to(device)
         with torch.no_grad():
             out_ids = model.generate(
@@ -125,13 +131,14 @@ def _generate_batch(
         prompt_len = inputs["input_ids"].shape[1]
         for row, i in enumerate(idx):
             responses[i] = tokenizer.decode(out_ids[row, prompt_len:], skip_special_tokens=True)
-        print(f"generated {min(start + batch_size, len(order))}/{len(order)}", flush=True)
+        done += len(idx)
+        print(f"generated {done}/{len(prompts)}", flush=True)
     return responses
 
 
 def _score_fresh(
     model, tokenizer, examples, max_new_tokens: int, device: torch.device, *,
-    temperature: float = 0.0, batch_size: int = 8,
+    temperature: float = 0.0, batch_size: int = 16,
 ) -> dict:
     instruction_hits, frac_sum = 0, 0.0
     instructions = [build_instruction(query, specs) for query, specs in examples]
@@ -157,7 +164,7 @@ def _score_fresh(
 
 def _score_ifeval(
     model, tokenizer, items, max_new_tokens: int, device: torch.device, *,
-    temperature: float = 0.0, batch_size: int = 8,
+    temperature: float = 0.0, batch_size: int = 16,
 ) -> dict:
     strict_hits, frac_sum = 0, 0.0
     per_type: Counter = Counter()
@@ -207,8 +214,10 @@ def main() -> None:
                         help="seed for sampling; greedy (temperature 0) makes it cosmetic but the judges vary it")
     parser.add_argument("--temperature", type=float, default=0.0, help="0 = greedy; >0 samples with --seed")
     parser.add_argument("--limit", type=int, default=0, help="score only the first N items (0 = all)")
-    parser.add_argument("--batch_size", type=int, default=8,
+    parser.add_argument("--batch_size", type=int, default=16,
                         help="prompts decoded per forward pass (1 = one at a time); greedy output is the same")
+    parser.add_argument("--parity_check", type=int, default=0,
+                        help="decode the first N prompts with batch_size and with 1, then assert the texts match")
     parser.add_argument("--output_json", type=Path, default=None)
     args = parser.parse_args()
     if args.fresh_eval is None and args.ifeval_json is None:
@@ -230,8 +239,40 @@ def main() -> None:
         from peft import PeftModel  # noqa: PLC0415  # optional at runtime: only adapter eval loads it
 
         model = PeftModel.from_pretrained(model, _resolve_adapter_path(args.adapter_path))
+        model = model.merge_and_unload()  # fold LoRA into the weights: PEFT's per-token dispatch is pure overhead
     model.to(device)
     model.eval()
+
+    if args.parity_check:
+        pool = _load_ifeval_items(args.ifeval_json) if args.ifeval_json is not None else []
+        parity_prompts = [p for p, _, _ in pool][: args.parity_check]
+        if not parity_prompts and args.fresh_eval is not None:
+            parity_prompts = [
+                build_instruction(query, specs)
+                for query, specs in _load_examples(args.fresh_eval)[: args.parity_check]
+            ]
+        if parity_prompts:
+            batched = _generate_batch(
+                model, tokenizer, parity_prompts, args.max_new_tokens, device,
+                batch_size=args.batch_size, temperature=args.temperature,
+            )
+            single = [
+                _generate(model, tokenizer, prompt, args.max_new_tokens, device, temperature=args.temperature)
+                for prompt in parity_prompts
+            ]
+            same = [a == b for a, b in zip(batched, single)]
+            print(f"parity check: {sum(same)}/{len(same)} identical between batch {args.batch_size} and batch 1", flush=True)
+            if not all(same):
+                for prompt, a, b in zip(parity_prompts, batched, single):
+                    if a != b:
+                        print(f"MISMATCH prompt={prompt[:80]!r}\n  batched={a[:160]!r}\n  single ={b[:160]!r}", flush=True)
+                raise SystemExit("batched greedy output differs from single-prompt greedy; refusing to report")
+            metrics_parity = {"prompts": len(same), "identical": sum(same)}
+            parity_metrics = metrics_parity
+        else:
+            parity_metrics = {"prompts": 0}
+    else:
+        parity_metrics = None
 
     metrics: dict = {
         "model": args.model_name_or_path,
@@ -241,6 +282,8 @@ def main() -> None:
         "max_new_tokens": args.max_new_tokens,
         "batch_size": args.batch_size,
     }
+    if parity_metrics is not None:
+        metrics["parity_check"] = parity_metrics
     if args.fresh_eval is not None:
         metrics["fresh_eval"] = _score_fresh(
             model, tokenizer, _load_examples(args.fresh_eval)[: args.limit or None], args.max_new_tokens, device,
