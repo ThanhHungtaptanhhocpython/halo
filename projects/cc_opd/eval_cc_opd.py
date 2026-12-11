@@ -77,21 +77,36 @@ def _resolve_adapter_path(adapter_path: str) -> str:
     return adapter_path
 
 
-def _generate(model, tokenizer, instruction: str, max_new_tokens: int, device: torch.device) -> str:
-    prompt = tokenizer.apply_chat_template(
-        [{"role": "user", "content": instruction}], tokenize=False, add_generation_prompt=True
-    )
-    inputs = tokenizer(prompt, return_tensors="pt").to(device)
-    with torch.no_grad():
-        out_ids = model.generate(**inputs, max_new_tokens=max_new_tokens, do_sample=False)
-    return tokenizer.decode(out_ids[0, inputs["input_ids"].shape[1] :], skip_special_tokens=True)
+def _generate_batch(
+    model, tokenizer, instructions: list[str], max_new_tokens: int, device: torch.device, batch_size: int
+) -> list[str]:
+    """Greedy-decode every instruction, ``batch_size`` at a time, longest prompts first; returns input order."""
+    prompts = [
+        tokenizer.apply_chat_template([{"role": "user", "content": inst}], tokenize=False, add_generation_prompt=True)
+        for inst in instructions
+    ]
+    order = sorted(range(len(prompts)), key=lambda i: -len(prompts[i]))
+    responses: list[str] = [""] * len(prompts)
+    tokenizer.padding_side = "left"
+    for start in range(0, len(order), batch_size):
+        idx = order[start : start + batch_size]
+        inputs = tokenizer([prompts[i] for i in idx], return_tensors="pt", padding=True).to(device)
+        with torch.no_grad():
+            out_ids = model.generate(
+                **inputs, max_new_tokens=max_new_tokens, do_sample=False, pad_token_id=tokenizer.pad_token_id
+            )
+        prompt_len = inputs["input_ids"].shape[1]
+        for row, i in enumerate(idx):
+            responses[i] = tokenizer.decode(out_ids[row, prompt_len:], skip_special_tokens=True)
+        print(f"generated {min(start + batch_size, len(order))}/{len(order)}", flush=True)
+    return responses
 
 
-def _score_fresh(model, tokenizer, examples, max_new_tokens: int, device: torch.device) -> dict:
+def _score_fresh(model, tokenizer, examples, max_new_tokens: int, device: torch.device, batch_size: int) -> dict:
     instruction_hits, frac_sum = 0, 0.0
-    for query, specs in examples:
-        instruction = build_instruction(query, specs)
-        response = _generate(model, tokenizer, instruction, max_new_tokens, device)
+    instructions = [build_instruction(query, specs) for query, specs in examples]
+    responses = _generate_batch(model, tokenizer, instructions, max_new_tokens, device, batch_size)
+    for (_, specs), response in zip(examples, responses):
         all_ok, frac = verify_all_constraints(response, specs)
         instruction_hits += int(all_ok)
         frac_sum += frac
@@ -103,16 +118,18 @@ def _score_fresh(model, tokenizer, examples, max_new_tokens: int, device: torch.
     }
 
 
-def _score_ifeval(model, tokenizer, items, max_new_tokens: int, device: torch.device) -> dict:
+def _score_ifeval(model, tokenizer, items, max_new_tokens: int, device: torch.device, batch_size: int) -> dict:
     strict_hits, frac_sum = 0, 0.0
     per_type: Counter = Counter()
     per_type_ok: Counter = Counter()
     unsupported = 0
-    for prompt, ids, kws in items:
-        response = _generate(model, tokenizer, prompt, max_new_tokens, device)
+    responses = _generate_batch(model, tokenizer, [prompt for prompt, _, _ in items], max_new_tokens, device, batch_size)
+    samples = []
+    for (prompt, ids, kws), response in zip(items, responses):
         all_ok, frac, details = verify_instruction_list(response, ids, kws)
         strict_hits += int(all_ok)
         frac_sum += frac
+        samples.append({"prompt": prompt, "response": response, "strict_pass": all_ok})
         for instruction_id, ok in details.items():
             per_type[instruction_id] += 1
             if ok is None:
@@ -129,6 +146,7 @@ def _score_ifeval(model, tokenizer, items, max_new_tokens: int, device: torch.de
             k: {"n": per_type[k], "pass": per_type_ok[k], "acc": round(per_type_ok[k] / per_type[k] * 100.0, 1)}
             for k in sorted(per_type)
         },
+        "samples": samples,
     }
 
 
@@ -140,6 +158,7 @@ def main() -> None:
     parser.add_argument("--ifeval_json", type=Path, default=None,
                         help="local google/IFEval export (ifeval_eval.json) — no HF token needed")
     parser.add_argument("--max_new_tokens", type=int, default=192)
+    parser.add_argument("--batch_size", type=int, default=32, help="prompts decoded together")
     parser.add_argument("--output_json", type=Path, default=None)
     args = parser.parse_args()
     if args.fresh_eval is None and args.ifeval_json is None:
@@ -162,13 +181,15 @@ def main() -> None:
     metrics: dict = {"model": args.model_name_or_path, "adapter": args.adapter_path}
     if args.fresh_eval is not None:
         metrics["fresh_eval"] = _score_fresh(
-            model, tokenizer, _load_examples(args.fresh_eval), args.max_new_tokens, device
+            model, tokenizer, _load_examples(args.fresh_eval), args.max_new_tokens, device, args.batch_size
         )
     if args.ifeval_json is not None:
         metrics["ifeval"] = _score_ifeval(
-            model, tokenizer, _load_ifeval_items(args.ifeval_json), args.max_new_tokens, device
+            model, tokenizer, _load_ifeval_items(args.ifeval_json), args.max_new_tokens, device, args.batch_size
         )
-    print(json.dumps(metrics, indent=2, ensure_ascii=False))
+    print(json.dumps({k: v for k, v in metrics.items() if k != "ifeval"} | {
+        "ifeval": {k: v for k, v in metrics.get("ifeval", {}).items() if k not in ("samples", "per_type")}
+    }, indent=2, ensure_ascii=False))
     if args.output_json:
         args.output_json.parent.mkdir(parents=True, exist_ok=True)
         args.output_json.write_text(json.dumps(metrics, indent=2, ensure_ascii=False), encoding="utf-8")

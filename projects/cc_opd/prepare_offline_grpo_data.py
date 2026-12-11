@@ -98,15 +98,16 @@ def _render_prompt(tokenizer, instruction: str) -> str:
 def _roll_completions(
     model,
     tokenizer,
-    prompt_text: str,
+    prompt_texts: list[str],
     *,
     group_size: int,
     max_new_tokens: int,
     temperature: float,
     device: torch.device,
-) -> list[str]:
-    """Sample ``group_size`` completions from the frozen base model for one rendered prompt."""
-    inputs = tokenizer(prompt_text, return_tensors="pt").to(device)
+) -> list[list[str]]:
+    """Sample ``group_size`` completions per rendered prompt from the frozen base model, all prompts in one batch."""
+    tokenizer.padding_side = "left"
+    inputs = tokenizer(prompt_texts, return_tensors="pt", padding=True).to(device)
     outs = model.generate(
         **inputs,
         do_sample=temperature > 0,
@@ -116,26 +117,22 @@ def _roll_completions(
         pad_token_id=tokenizer.pad_token_id or tokenizer.eos_token_id,
     )
     prompt_len = inputs["input_ids"].shape[1]
-    return [
-        tokenizer.decode(out[prompt_len:], skip_special_tokens=True).strip()
-        for out in outs
-    ]
+    texts = [tokenizer.decode(out[prompt_len:], skip_special_tokens=True).strip() for out in outs]
+    return [texts[i * group_size : (i + 1) * group_size] for i in range(len(prompt_texts))]
 
 
 def build_group_row(
     model,
     tokenizer,
     example: MultiConstraintExample,
+    completions: list[str],
     *,
-    group_size: int,
-    max_new_tokens: int,
-    temperature: float,
     lam: float,
     clip_c: float,
     constraint_weight: float,
     device: torch.device,
 ) -> dict | None:
-    """Roll and score one constraint prompt into a Halo offline-GRPO row, or ``None`` if nothing rolled.
+    """Score one constraint prompt's rolled completions into a Halo offline-GRPO row, or ``None`` if nothing rolled.
 
     The stored row follows Halo's schema (agent-docs/data/dataset-formats.md): ``prompt`` is a
     message list, each completion a one-turn assistant message list, ``rewards`` a parallel float
@@ -148,16 +145,6 @@ def build_group_row(
         for lp in loo_insts
     ]
     full_prompt_ids = tokenizer(full_prompt_text, return_tensors="pt")["input_ids"].to(device)
-
-    completions = _roll_completions(
-        model,
-        tokenizer,
-        full_prompt_text,
-        group_size=group_size,
-        max_new_tokens=max_new_tokens,
-        temperature=temperature,
-        device=device,
-    )
 
     responses: list[tuple[str, torch.Tensor]] = []
     for completion in completions:
@@ -251,6 +238,7 @@ def main() -> None:
     parser.add_argument("--max_prompt_tokens", type=int, default=1024,
                         help="skip train prompts whose rendered chat prompt exceeds this many tokens")
     parser.add_argument("--temperature", type=float, default=0.8)
+    parser.add_argument("--gen_batch_prompts", type=int, default=8, help="prompts rolled together in one generate")
     parser.add_argument("--lam", type=float, default=2.0)
     parser.add_argument("--clip_c", type=float, default=5.0)
     parser.add_argument("--constraint_weight", type=float, default=1.0)
@@ -309,29 +297,43 @@ def main() -> None:
     train_rows = 0
     skipped_long = 0
     errored = 0
+    kept: list[tuple[int, MultiConstraintExample, str]] = []
+    for i, ex in enumerate(train_examples):
+        prompt_text = _render_prompt(tokenizer, example_loo_prompts(ex)[0])
+        if len(tokenizer(prompt_text)["input_ids"]) > args.max_prompt_tokens:
+            skipped_long += 1
+            continue
+        kept.append((i, ex, prompt_text))
     with train_path.open("w", encoding="utf-8") as fh:
-        for i, ex in enumerate(train_examples):
-            full_inst, _ = example_loo_prompts(ex)
-            if len(tokenizer(_render_prompt(tokenizer, full_inst))["input_ids"]) > args.max_prompt_tokens:
-                skipped_long += 1
-                print(f"train prompt {i + 1}/{len(train_examples)} skipped (too long)", flush=True)
-                continue
+        for start in range(0, len(kept), args.gen_batch_prompts):
+            chunk = kept[start : start + args.gen_batch_prompts]
             try:
-                row = build_group_row(
-                    model, tokenizer, ex,
-                    group_size=args.group_size, max_new_tokens=args.max_new_tokens, temperature=args.temperature,
-                    lam=args.lam, clip_c=args.clip_c, constraint_weight=args.constraint_weight, device=device,
-                )
+                with torch.no_grad():
+                    rolled = _roll_completions(
+                        model, tokenizer, [text for _, _, text in chunk],
+                        group_size=args.group_size, max_new_tokens=args.max_new_tokens,
+                        temperature=args.temperature, device=device,
+                    )
             except Exception as exc:
-                errored += 1
-                print(f"train prompt {i + 1}/{len(train_examples)} ERROR {exc!r} — skipped", flush=True)
+                errored += len(chunk)
+                print(f"rolling prompts {start + 1}-{start + len(chunk)} ERROR {exc!r} — skipped", flush=True)
                 continue
-            if row is not None:
-                _validate_row(row)
-                fh.write(json.dumps(row, ensure_ascii=False) + "\n")
-                fh.flush()
-                train_rows += 1
-            print(f"train prompt {i + 1}/{len(train_examples)} (rows={train_rows})", flush=True)
+            for (i, ex, _), completions in zip(chunk, rolled):
+                try:
+                    row = build_group_row(
+                        model, tokenizer, ex, completions,
+                        lam=args.lam, clip_c=args.clip_c, constraint_weight=args.constraint_weight, device=device,
+                    )
+                except Exception as exc:
+                    errored += 1
+                    print(f"train prompt {i + 1}/{len(train_examples)} ERROR {exc!r} — skipped", flush=True)
+                    continue
+                if row is not None:
+                    _validate_row(row)
+                    fh.write(json.dumps(row, ensure_ascii=False) + "\n")
+                    fh.flush()
+                    train_rows += 1
+            print(f"train prompts {start + len(chunk)}/{len(kept)} (rows={train_rows})", flush=True)
     print(json.dumps({"skipped_long_prompt": skipped_long, "errored_prompts": errored}), flush=True)
     fresh = {
         "model": args.model_name_or_path,

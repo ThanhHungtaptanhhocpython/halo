@@ -9,7 +9,8 @@ Environment (all optional except HF_TOKEN):
   CC_OPD_CONFIG       Halo offline-GRPO YAML                  (default projects/cc_opd/cc_opd_offline_grpo_ministral3.yaml)
   CC_OPD_MODEL_REPO   private Hub repo for adapter + report   (required)
   CC_OPD_DATA_REPO    private Hub dataset repo for the data   (required)
-  CC_OPD_NUM_IF, CC_OPD_NUM_SYNTHETIC, CC_OPD_NUM_FRESH, CC_OPD_GROUP_SIZE, CC_OPD_MAX_NEW_TOKENS, CC_OPD_SEED
+  CC_OPD_NUM_IF, CC_OPD_NUM_SYNTHETIC, CC_OPD_NUM_FRESH, CC_OPD_GROUP_SIZE, CC_OPD_MAX_NEW_TOKENS (rollouts),
+  CC_OPD_EVAL_MAX_NEW_TOKENS (eval, default 1024), CC_OPD_GEN_BATCH_PROMPTS (prompts per rollout batch), CC_OPD_SEED
   CC_OPD_IFEVAL_LIMIT first N IFEval items to score (0 = all 541); CC_OPD_MAX_STEPS caps training (0 = full epoch)
   CC_OPD_EXTRA_TRAIN_ARGS  extra --key=value overrides for the trainer, space separated
 """
@@ -22,6 +23,7 @@ import shlex
 import subprocess
 import sys
 import time
+from collections import deque
 from pathlib import Path
 
 from huggingface_hub import HfApi
@@ -41,6 +43,7 @@ CONFIG = _env("CC_OPD_CONFIG", "projects/cc_opd/cc_opd_offline_grpo_ministral3.y
 MODEL_REPO = os.environ["CC_OPD_MODEL_REPO"]
 DATA_REPO = os.environ["CC_OPD_DATA_REPO"]
 MAX_NEW_TOKENS = _env("CC_OPD_MAX_NEW_TOKENS", "192")
+EVAL_MAX_NEW_TOKENS = _env("CC_OPD_EVAL_MAX_NEW_TOKENS", "1024")
 SEED = _env("CC_OPD_SEED", "42")
 
 api = HfApi(token=os.environ["HF_TOKEN"])
@@ -50,7 +53,7 @@ report: dict = {"model": MODEL, "config": CONFIG, "stages": [], "started_unix": 
 def _publish_report() -> None:
     REPORT.write_text(json.dumps(report, indent=2, ensure_ascii=False), encoding="utf-8")
     try:
-        api.upload_file(path_or_file_obj=str(REPORT), path_in_repo="report.json", repo_id=MODEL_REPO)
+        api.upload_file(path_or_fileobj=str(REPORT), path_in_repo="report.json", repo_id=MODEL_REPO)
     except Exception as exc:  # a failed upload must not kill a paid run; the next stage retries it
         print(f"report upload failed: {exc!r}", flush=True)
 
@@ -58,11 +61,14 @@ def _publish_report() -> None:
 def _run_stage(name: str, cmd: list[str]) -> None:
     print(f"=== STAGE {name}: {shlex.join(cmd)}", flush=True)
     t0 = time.time()
-    proc = subprocess.run(cmd, cwd=str(REPO), stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
-    print(proc.stdout[-20000:], flush=True)
+    tail: deque[str] = deque(maxlen=200)
+    with subprocess.Popen(cmd, cwd=str(REPO), stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True) as proc:
+        for line in proc.stdout:
+            print(line, end="", flush=True)
+            tail.append(line)
     report["stages"].append(
         {"stage": name, "returncode": proc.returncode, "seconds": round(time.time() - t0, 1),
-         "log_tail": proc.stdout[-8000:]}
+         "log_tail": "".join(tail)[-8000:]}
     )
     _publish_report()
     print(f"=== STAGE {name} rc={proc.returncode} in {report['stages'][-1]['seconds']}s", flush=True)
@@ -79,7 +85,11 @@ def _limit_ifeval(limit: int) -> None:
 
 def _eval_metrics(name: str) -> dict:
     path = DATA / name
-    return json.loads(path.read_text(encoding="utf-8")) if path.exists() else {}
+    if not path.exists():
+        return {}
+    metrics = json.loads(path.read_text(encoding="utf-8"))
+    metrics.get("ifeval", {}).pop("samples", None)
+    return metrics
 
 
 def main() -> None:
@@ -95,6 +105,7 @@ def main() -> None:
         "--num_fresh_eval", _env("CC_OPD_NUM_FRESH", "40"),
         "--group_size", _env("CC_OPD_GROUP_SIZE", "8"),
         "--max_new_tokens", MAX_NEW_TOKENS, "--seed", SEED,
+        "--gen_batch_prompts", _env("CC_OPD_GEN_BATCH_PROMPTS", "32"),
     ])
     limit = int(_env("CC_OPD_IFEVAL_LIMIT", "0"))
     if limit:
@@ -104,7 +115,7 @@ def main() -> None:
     eval_cmd = [
         py, "projects/cc_opd/eval_cc_opd.py", "--model_name_or_path", MODEL,
         "--fresh_eval", str(DATA / "fresh_eval.json"), "--ifeval_json", str(DATA / "ifeval_eval.json"),
-        "--max_new_tokens", MAX_NEW_TOKENS,
+        "--max_new_tokens", EVAL_MAX_NEW_TOKENS,
     ]
     _run_stage("eval_base", eval_cmd + ["--output_json", str(DATA / "eval_base.json")])
     report["eval_base"] = _eval_metrics("eval_base.json")

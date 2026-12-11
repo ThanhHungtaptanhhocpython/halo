@@ -40,7 +40,7 @@ warmup_steps: 5
 
 # --- Sequence lengths ---
 max_prompt_length: 512
-max_completion_length: 256
+max_completion_length: 512
 
 # --- Output ---
 output_dir: /tmp/cc_opd_out/ministral3-3b-ccopd
