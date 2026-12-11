@@ -28,8 +28,8 @@ uvx --from "huggingface_hub>=1.8" hf jobs run --detach \
   -e CC_OPD_NUM_IF="${CC_OPD_NUM_IF:-500}" \
   -e CC_OPD_NUM_SYNTHETIC="${CC_OPD_NUM_SYNTHETIC:-200}" \
   -e CC_OPD_NUM_FRESH="${CC_OPD_NUM_FRESH:-40}" \
-  -e CC_OPD_MAX_NEW_TOKENS="${CC_OPD_MAX_NEW_TOKENS:-192}" \
-  -e CC_OPD_EVAL_MAX_NEW_TOKENS="${CC_OPD_EVAL_MAX_NEW_TOKENS:-1024}" \
+  -e CC_OPD_MAX_NEW_TOKENS="${CC_OPD_MAX_NEW_TOKENS:-512}" \
+  -e CC_OPD_EVAL_MAX_NEW_TOKENS="${CC_OPD_EVAL_MAX_NEW_TOKENS:-768}" \
   -v ./projects/cc_opd:/workspace/projects/cc_opd:ro \
   public.ecr.aws/whitecircle/halo:hopper-1.3.0 -- \
   python projects/cc_opd/hf_job_run.py

@@ -43,8 +43,8 @@ MODEL = _env("CC_OPD_MODEL", "Qwen/Qwen3-4B-Instruct-2507")
 CONFIG = _env("CC_OPD_CONFIG", "projects/cc_opd/cc_opd_offline_grpo_hf.yaml")
 MODEL_REPO = os.environ["CC_OPD_MODEL_REPO"]
 DATA_REPO = os.environ["CC_OPD_DATA_REPO"]
-MAX_NEW_TOKENS = _env("CC_OPD_MAX_NEW_TOKENS", "192")
-EVAL_MAX_NEW_TOKENS = _env("CC_OPD_EVAL_MAX_NEW_TOKENS", "1024")
+MAX_NEW_TOKENS = _env("CC_OPD_MAX_NEW_TOKENS", "512")
+EVAL_MAX_NEW_TOKENS = _env("CC_OPD_EVAL_MAX_NEW_TOKENS", "768")
 SEED = _env("CC_OPD_SEED", "42")
 
 api = HfApi(token=os.environ["HF_TOKEN"])

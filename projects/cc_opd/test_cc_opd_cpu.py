@@ -279,6 +279,18 @@ def test_ifeval_verifiers() -> None:
     neutral = ConstraintSpec("ifeval", {"instruction_id": None, "kwargs": {}}, "clause")
     assert verify_constraint("anything", neutral) is True
 
+    # patches from 5543120a: keywords list, let_* kwargs, num_paragraphs, >= highlights
+    assert verify_instruction("cats and dogs", "keywords:existence", {"keywords": ["cats", "dogs"]}) is True
+    assert verify_instruction("cats only", "keywords:existence", {"keywords": ["cats", "dogs"]}) is False
+    assert verify_instruction("still cats", "keywords:existence", {"keyword": "cats"}) is True  # single-keyword fallback
+    assert verify_instruction("banana", "keywords:letter_frequency", {"letter": "a", "let_frequency": 3, "let_relation": "at least"}) is True
+    assert verify_instruction("banana", "keywords:letter_frequency", {"letter": "a", "let_frequency": 4, "let_relation": "at least"}) is False
+    assert verify_instruction("banana", "keywords:letter_frequency", {"letter": "a", "let_count": 2}) is True  # legacy kwarg
+    assert verify_instruction("Para one.\n\nSecond para", "length_constraints:nth_paragraph_first_word", {"nth_paragraph": 2, "first_word": "second", "num_paragraphs": 2}) is True
+    assert verify_instruction("Only one para", "length_constraints:nth_paragraph_first_word", {"nth_paragraph": 2, "first_word": "second", "num_paragraphs": 2}) is False
+    assert verify_instruction("*a* *b* *c*", "detectable_format:number_highlighted_sections", {"num_highlights": 2}) is True  # >= now
+    assert verify_instruction("*a*", "detectable_format:number_highlighted_sections", {"num_highlights": 2}) is False
+
 
 def test_ifeval_export_and_eval_loader() -> None:
     import tempfile

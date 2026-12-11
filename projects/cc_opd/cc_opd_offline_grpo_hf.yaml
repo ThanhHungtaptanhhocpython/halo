@@ -16,7 +16,7 @@ test_size: 0.05
 
 # --- Offline GRPO hyperparameters ---
 loss_type: dapo                  # token mean over every row of the optimizer step, each weighted 1/group_size
-kl_beta: 1.0                     # distillation term: KL toward the frozen base teacher (Self-CC-OPD)
+kl_beta: 0.05                    # small KL anchor to the frozen base; 1.0 pins the policy too hard to learn (see 5543120a)
 advantage_method: z_norm
 drop_degenerate_groups: true
 
@@ -47,7 +47,7 @@ warmup_steps: 5
 
 # --- Sequence lengths ---
 max_prompt_length: 1024          # prep skips rendered prompts over 1024 tokens; train on the prompt the rollouts saw
-max_completion_length: 256
+max_completion_length: 768        # multi-constraint answers must not be cut off mid-way
 
 # --- Output ---
 output_dir: /tmp/cc_opd_out/qwen3-4b-ccopd
