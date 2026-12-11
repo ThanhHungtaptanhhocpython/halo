@@ -256,7 +256,7 @@ def upload_train_jsonl(path: Path, repo_id: str, token: str | None) -> None:
 
     api = HfApi(token=token)
     api.create_repo(repo_id, repo_type="dataset", private=True, exist_ok=True)
-    api.upload_file(path_or_file_obj=str(path), path_in_repo="train.jsonl", repo_id=repo_id, repo_type="dataset")
+    api.upload_file(str(path), "train.jsonl", repo_id=repo_id, repo_type="dataset")
 
 
 def write_jsonl(rows: list[dict], path: Path) -> None:
@@ -352,7 +352,12 @@ def main() -> None:
     done_ids: set[str] = set()
     resume_lines: list[str] = []
     if args.resume_from:
-        resume_text = _read_train_jsonl_text(args.resume_from, os.environ.get("HF_TOKEN"))
+        try:
+            resume_text = _read_train_jsonl_text(args.resume_from, os.environ.get("HF_TOKEN"))
+        except Exception as exc:
+            # e.g. 404 because train.jsonl does not exist yet on a fresh repo: start clean
+            print(f"resume_from unreadable ({exc!r}) — starting fresh", flush=True)
+            resume_text = ""
         for line in resume_text.splitlines():
             if not line.strip():
                 continue
