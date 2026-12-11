@@ -1,0 +1,316 @@
+{
+  "model": "mistralai/Ministral-3-3B-Instruct-2512-BF16",
+  "config": "projects/cc_opd/cc_opd_offline_grpo_ministral3.yaml",
+  "stages": [
+    {
+      "stage": "prep",
+      "returncode": 0,
+      "seconds": 4211.9,
+      "log_tail": "recedence. Please refer to the documentation for more information. (https://huggingface.co/docs/transformers/main/en/main_classes/text_generation)\ntrain prompts 736/1511 (rows=688)\n[transformers] Both `max_new_tokens` (=768) and `max_length`(=262144) seem to have been set. `max_new_tokens` will take precedence. Please refer to the documentation for more information. (https://huggingface.co/docs/transformers/main/en/main_classes/text_generation)\ntrain prompts 768/1511 (rows=716)\n[transformers] Both `max_new_tokens` (=768) and `max_length`(=262144) seem to have been set. `max_new_tokens` will take precedence. Please refer to the documentation for more information. (https://huggingface.co/docs/transformers/main/en/main_classes/text_generation)\ntrain prompts 800/1511 (rows=742)\n[transformers] Both `max_new_tokens` (=768) and `max_length`(=262144) seem to have been set. `max_new_tokens` will take precedence. Please refer to the documentation for more information. (https://huggingface.co/docs/transformers/main/en/main_classes/text_generation)\ntrain prompts 832/1511 (rows=770)\n[transformers] Both `max_new_tokens` (=768) and `max_length`(=262144) seem to have been set. `max_new_tokens` will take precedence. Please refer to the documentation for more information. (https://huggingface.co/docs/transformers/main/en/main_classes/text_generation)\ntrain prompts 864/1511 (rows=796)\n[transformers] Both `max_new_tokens` (=768) and `max_length`(=262144) seem to have been set. `max_new_tokens` will take precedence. Please refer to the documentation for more information. (https://huggingface.co/docs/transformers/main/en/main_classes/text_generation)\ntrain prompts 896/1511 (rows=822)\n[transformers] Both `max_new_tokens` (=768) and `max_length`(=262144) seem to have been set. `max_new_tokens` will take precedence. Please refer to the documentation for more information. (https://huggingface.co/docs/transformers/main/en/main_classes/text_generation)\ntrain prompts 928/1511 (rows=852)\n[transformers] Both `max_new_tokens` (=768) and `max_length`(=262144) seem to have been set. `max_new_tokens` will take precedence. Please refer to the documentation for more information. (https://huggingface.co/docs/transformers/main/en/main_classes/text_generation)\ntrain prompts 960/1511 (rows=876)\n[transformers] Both `max_new_tokens` (=768) and `max_length`(=262144) seem to have been set. `max_new_tokens` will take precedence. Please refer to the documentation for more information. (https://huggingface.co/docs/transformers/main/en/main_classes/text_generation)\ntrain prompts 992/1511 (rows=902)\n[transformers] Both `max_new_tokens` (=768) and `max_length`(=262144) seem to have been set. `max_new_tokens` will take precedence. Please refer to the documentation for more information. (https://huggingface.co/docs/transformers/main/en/main_classes/text_generation)\ntrain prompts 1024/1511 (rows=930)\n[transformers] Both `max_new_tokens` (=768) and `max_length`(=262144) seem to have been set. `max_new_tokens` will take precedence. Please refer to the documentation for more information. (https://huggingface.co/docs/transformers/main/en/main_classes/text_generation)\ntrain prompts 1056/1511 (rows=957)\n[transformers] Both `max_new_tokens` (=768) and `max_length`(=262144) seem to have been set. `max_new_tokens` will take precedence. Please refer to the documentation for more information. (https://huggingface.co/docs/transformers/main/en/main_classes/text_generation)\ntrain prompts 1088/1511 (rows=985)\n[transformers] Both `max_new_tokens` (=768) and `max_length`(=262144) seem to have been set. `max_new_tokens` will take precedence. Please refer to the documentation for more information. (https://huggingface.co/docs/transformers/main/en/main_classes/text_generation)\ntrain prompts 1120/1511 (rows=1011)\n[transformers] Both `max_new_tokens` (=768) and `max_length`(=262144) seem to have been set. `max_new_tokens` will take precedence. Please refer to the documentation for more information. (https://huggingface.co/docs/transformers/main/en/main_classes/text_generation)\ntrain prompts 1152/1511 (rows=1038)\n[transformers] Both `max_new_tokens` (=768) and `max_length`(=262144) seem to have been set. `max_new_tokens` will take precedence. Please refer to the documentation for more information. (https://huggingface.co/docs/transformers/main/en/main_classes/text_generation)\ntrain prompts 1184/1511 (rows=1067)\n[transformers] Both `max_new_tokens` (=768) and `max_length`(=262144) seem to have been set. `max_new_tokens` will take precedence. Please refer to the documentation for more information. (https://huggingface.co/docs/transformers/main/en/main_classes/text_generation)\ntrain prompts 1216/1511 (rows=1095)\n[transformers] Both `max_new_tokens` (=768) and `max_length`(=262144) seem to have been set. `max_new_tokens` will take precedence. Please refer to the documentation for more information. (https://huggingface.co/docs/transformers/main/en/main_classes/text_generation)\ntrain prompts 1248/1511 (rows=1124)\n[transformers] Both `max_new_tokens` (=768) and `max_length`(=262144) seem to have been set. `max_new_tokens` will take precedence. Please refer to the documentation for more information. (https://huggingface.co/docs/transformers/main/en/main_classes/text_generation)\ntrain prompts 1280/1511 (rows=1152)\n[transformers] Both `max_new_tokens` (=768) and `max_length`(=262144) seem to have been set. `max_new_tokens` will take precedence. Please refer to the documentation for more information. (https://huggingface.co/docs/transformers/main/en/main_classes/text_generation)\ntrain prompts 1312/1511 (rows=1180)\n[transformers] Both `max_new_tokens` (=768) and `max_length`(=262144) seem to have been set. `max_new_tokens` will take precedence. Please refer to the documentation for more information. (https://huggingface.co/docs/transformers/main/en/main_classes/text_generation)\ntrain prompts 1344/1511 (rows=1209)\n[transformers] Both `max_new_tokens` (=768) and `max_length`(=262144) seem to have been set. `max_new_tokens` will take precedence. Please refer to the documentation for more information. (https://huggingface.co/docs/transformers/main/en/main_classes/text_generation)\ntrain prompts 1376/1511 (rows=1237)\n[transformers] Both `max_new_tokens` (=768) and `max_length`(=262144) seem to have been set. `max_new_tokens` will take precedence. Please refer to the documentation for more information. (https://huggingface.co/docs/transformers/main/en/main_classes/text_generation)\ntrain prompts 1408/1511 (rows=1266)\n[transformers] Both `max_new_tokens` (=768) and `max_length`(=262144) seem to have been set. `max_new_tokens` will take precedence. Please refer to the documentation for more information. (https://huggingface.co/docs/transformers/main/en/main_classes/text_generation)\ntrain prompts 1440/1511 (rows=1295)\n[transformers] Both `max_new_tokens` (=768) and `max_length`(=262144) seem to have been set. `max_new_tokens` will take precedence. Please refer to the documentation for more information. (https://huggingface.co/docs/transformers/main/en/main_classes/text_generation)\ntrain prompts 1472/1511 (rows=1321)\n[transformers] Both `max_new_tokens` (=768) and `max_length`(=262144) seem to have been set. `max_new_tokens` will take precedence. Please refer to the documentation for more information. (https://huggingface.co/docs/transformers/main/en/main_classes/text_generation)\ntrain prompts 1504/1511 (rows=1351)\n[transformers] Both `max_new_tokens` (=768) and `max_length`(=262144) seem to have been set. `max_new_tokens` will take precedence. Please refer to the documentation for more information. (https://huggingface.co/docs/transformers/main/en/main_classes/text_generation)\ntrain prompts 1511/1511 (rows=1354)\n{\"skipped_long_prompt\": 89, \"errored_prompts\": 0, \"truncated_completions\": 2212}\n{\n  \"train_groups\": 1354,\n  \"train_examples\": 1600,\n  \"skipped_long_prompt\": 89,\n  \"errored_prompts\": 0,\n  \"fresh_eval\": 40,\n  \"ifeval_eval_exported\": 541\n}\n"
+    },
+    {
+      "stage": "eval_base",
+      "returncode": 0,
+      "seconds": 492.2,
+      "log_tail": "[transformers] `tokenizer_class` is `LlamaTokenizerFast` but `tokenizer.json` is ByteLevel; loading `TokenizersBackend`. Set `tokenizer_class` to `TokenizersBackend` in `tokenizer_config.json`.\n[transformers] The tokenizer you are loading from 'mistralai/Ministral-3-3B-Instruct-2512-BF16' with an incorrect regex pattern: https://huggingface.co/mistralai/Mistral-Small-3.1-24B-Instruct-2503/discussions/84#69121093e8b480e709447d5e. This will lead to incorrect tokenization. You should set the `fix_mistral_regex=True` flag when loading this tokenizer to fix this issue.\n[transformers] `torch_dtype` is deprecated! Use `dtype` instead!\n\n\nLoading weights:   0%|          | 0/458 [00:00<?, ?it/s]\u001b[A\nLoading weights: 100%|██████████| 458/458 [00:00<00:00, 11543.86it/s]\n[transformers] Both `max_new_tokens` (=1024) and `max_length`(=262144) seem to have been set. `max_new_tokens` will take precedence. Please refer to the documentation for more information. (https://huggingface.co/docs/transformers/main/en/main_classes/text_generation)\ngenerated 32/40\n[transformers] Both `max_new_tokens` (=1024) and `max_length`(=262144) seem to have been set. `max_new_tokens` will take precedence. Please refer to the documentation for more information. (https://huggingface.co/docs/transformers/main/en/main_classes/text_generation)\ngenerated 40/40\n[transformers] Both `max_new_tokens` (=1024) and `max_length`(=262144) seem to have been set. `max_new_tokens` will take precedence. Please refer to the documentation for more information. (https://huggingface.co/docs/transformers/main/en/main_classes/text_generation)\ngenerated 32/541\n[transformers] Both `max_new_tokens` (=1024) and `max_length`(=262144) seem to have been set. `max_new_tokens` will take precedence. Please refer to the documentation for more information. (https://huggingface.co/docs/transformers/main/en/main_classes/text_generation)\ngenerated 64/541\n[transformers] Both `max_new_tokens` (=1024) and `max_length`(=262144) seem to have been set. `max_new_tokens` will take precedence. Please refer to the documentation for more information. (https://huggingface.co/docs/transformers/main/en/main_classes/text_generation)\ngenerated 96/541\n[transformers] Both `max_new_tokens` (=1024) and `max_length`(=262144) seem to have been set. `max_new_tokens` will take precedence. Please refer to the documentation for more information. (https://huggingface.co/docs/transformers/main/en/main_classes/text_generation)\ngenerated 128/541\n[transformers] Both `max_new_tokens` (=1024) and `max_length`(=262144) seem to have been set. `max_new_tokens` will take precedence. Please refer to the documentation for more information. (https://huggingface.co/docs/transformers/main/en/main_classes/text_generation)\ngenerated 160/541\n[transformers] Both `max_new_tokens` (=1024) and `max_length`(=262144) seem to have been set. `max_new_tokens` will take precedence. Please refer to the documentation for more information. (https://huggingface.co/docs/transformers/main/en/main_classes/text_generation)\ngenerated 192/541\n[transformers] Both `max_new_tokens` (=1024) and `max_length`(=262144) seem to have been set. `max_new_tokens` will take precedence. Please refer to the documentation for more information. (https://huggingface.co/docs/transformers/main/en/main_classes/text_generation)\ngenerated 224/541\n[transformers] Both `max_new_tokens` (=1024) and `max_length`(=262144) seem to have been set. `max_new_tokens` will take precedence. Please refer to the documentation for more information. (https://huggingface.co/docs/transformers/main/en/main_classes/text_generation)\ngenerated 256/541\n[transformers] Both `max_new_tokens` (=1024) and `max_length`(=262144) seem to have been set. `max_new_tokens` will take precedence. Please refer to the documentation for more information. (https://huggingface.co/docs/transformers/main/en/main_classes/text_generation)\ngenerated 288/541\n[transformers] Both `max_new_tokens` (=1024) and `max_length`(=262144) seem to have been set. `max_new_tokens` will take precedence. Please refer to the documentation for more information. (https://huggingface.co/docs/transformers/main/en/main_classes/text_generation)\ngenerated 320/541\n[transformers] Both `max_new_tokens` (=1024) and `max_length`(=262144) seem to have been set. `max_new_tokens` will take precedence. Please refer to the documentation for more information. (https://huggingface.co/docs/transformers/main/en/main_classes/text_generation)\ngenerated 352/541\n[transformers] Both `max_new_tokens` (=1024) and `max_length`(=262144) seem to have been set. `max_new_tokens` will take precedence. Please refer to the documentation for more information. (https://huggingface.co/docs/transformers/main/en/main_classes/text_generation)\ngenerated 384/541\n[transformers] Both `max_new_tokens` (=1024) and `max_length`(=262144) seem to have been set. `max_new_tokens` will take precedence. Please refer to the documentation for more information. (https://huggingface.co/docs/transformers/main/en/main_classes/text_generation)\ngenerated 416/541\n[transformers] Both `max_new_tokens` (=1024) and `max_length`(=262144) seem to have been set. `max_new_tokens` will take precedence. Please refer to the documentation for more information. (https://huggingface.co/docs/transformers/main/en/main_classes/text_generation)\ngenerated 448/541\n[transformers] Both `max_new_tokens` (=1024) and `max_length`(=262144) seem to have been set. `max_new_tokens` will take precedence. Please refer to the documentation for more information. (https://huggingface.co/docs/transformers/main/en/main_classes/text_generation)\ngenerated 480/541\n[transformers] Both `max_new_tokens` (=1024) and `max_length`(=262144) seem to have been set. `max_new_tokens` will take precedence. Please refer to the documentation for more information. (https://huggingface.co/docs/transformers/main/en/main_classes/text_generation)\ngenerated 512/541\n[transformers] Both `max_new_tokens` (=1024) and `max_length`(=262144) seem to have been set. `max_new_tokens` will take precedence. Please refer to the documentation for more information. (https://huggingface.co/docs/transformers/main/en/main_classes/text_generation)\ngenerated 541/541\n{\n  \"model\": \"mistralai/Ministral-3-3B-Instruct-2512-BF16\",\n  \"adapter\": null,\n  \"fresh_eval\": {\n    \"num_examples\": 40,\n    \"instruction_accuracy\": 75.0,\n    \"constraint_satisfaction\": 91.46\n  },\n  \"ifeval\": {\n    \"num_prompts\": 541,\n    \"prompt_strict_accuracy\": 53.05,\n    \"instruction_accuracy\": 64.33,\n    \"unsupported_instructions\": 18\n  }\n}\n"
+    },
+    {
+      "stage": "train",
+      "returncode": 0,
+      "seconds": 2754.4,
+      "log_tail": "                        \n\u001b[A{'loss': '0.005521', 'grad_norm': '0.2354', 'learning_rate': '2.991e-08', 'negative/kl_mean': '0.01836', 'negative/kl_std': '0.01105', 'negative/kl_min': '0.004628', 'negative/kl_max': '0.0493', 'negative/kl_range': '0.04467', 'negative/logps_mean': '-0.8815', 'negative/logps_std': '0.2818', 'negative/logps_min': '-1.616', 'negative/logps_max': '-0.3777', 'negative/logps_range': '1.238', 'negative/logps_unclamped_mean': '-0.9753', 'negative/logps_unclamped_std': '0.3401', 'negative/logps_unclamped_min': '-1.933', 'negative/logps_unclamped_max': '-0.3777', 'negative/logps_unclamped_range': '1.555', 'negative/pg_objective_mean': '-0.4953', 'negative/pg_objective_std': '0.3216', 'negative/pg_objective_min': '-1.279', 'negative/pg_objective_max': '-0.04413', 'negative/pg_objective_range': '1.235', 'negative/ref_logps_mean': '-0.8361', 'negative/ref_logps_std': '0.2808', 'negative/ref_logps_min': '-1.583', 'negative/ref_logps_max': '-0.3793', 'negative/ref_logps_range': '1.204', 'negative/ref_logps_unclamped_mean': '-0.9287', 'negative/ref_logps_unclamped_std': '0.3399', 'negative/ref_logps_unclamped_min': '-1.898', 'negative/ref_logps_unclamped_max': '-0.3803', 'negative/ref_logps_unclamped_range': '1.517', 'positive/kl_mean': '0.02224', 'positive/kl_std': '0.009904', 'positive/kl_min': '0.007523', 'positive/kl_max': '0.05111', 'positive/kl_range': '0.04358', 'positive/logps_mean': '-1.063', 'positive/logps_std': '0.3935', 'positive/logps_min': '-1.875', 'positive/logps_max': '-0.4261', 'positive/logps_range': '1.449', 'positive/pg_objective_mean': '0.3931', 'positive/pg_objective_std': '0.2958', 'positive/pg_objective_min': '0.02125', 'positive/pg_objective_max': '1.22', 'positive/pg_objective_range': '1.199', 'positive/ref_logps_mean': '-1.019', 'positive/ref_logps_std': '0.3846', 'positive/ref_logps_min': '-1.804', 'positive/ref_logps_max': '-0.4135', 'positive/ref_logps_range': '1.391', 'min_log_prob_restriction': '-3', 'parallelism/dp_size': 1, 'num_unmasked_output_tokens_seen': 2434816, 'epoch': '0.9865'}\n\n\n 99%|█████████▊| 575/583 [44:25<00:37,  4.74s/it]\u001b[A\n\n 99%|█████████▉| 576/583 [44:30<00:33,  4.72s/it]\u001b[A\n\n 99%|█████████▉| 577/583 [44:34<00:27,  4.65s/it]\u001b[A\n\n 99%|█████████▉| 578/583 [44:39<00:23,  4.74s/it]\u001b[A\n\n 99%|█████████▉| 579/583 [44:43<00:18,  4.67s/it]\u001b[A\n\n 99%|█████████▉| 580/583 [44:48<00:13,  4.65s/it]\u001b[A\n\n                                                 \n\u001b[A{'loss': '0.068', 'grad_norm': '0.207', 'learning_rate': '5.908e-09', 'negative/kl_mean': '0.01774', 'negative/kl_std': '0.0143', 'negative/kl_min': '0.004296', 'negative/kl_max': '0.08066', 'negative/kl_range': '0.07637', 'negative/logps_mean': '-1.06', 'negative/logps_std': '0.3853', 'negative/logps_min': '-1.822', 'negative/logps_max': '-0.3451', 'negative/logps_range': '1.476', 'negative/logps_unclamped_mean': '-1.208', 'negative/logps_unclamped_std': '0.4858', 'negative/logps_unclamped_min': '-2.114', 'negative/logps_unclamped_max': '-0.3665', 'negative/logps_unclamped_range': '1.747', 'negative/pg_objective_mean': '-0.4101', 'negative/pg_objective_std': '0.3019', 'negative/pg_objective_min': '-1.409', 'negative/pg_objective_max': '-0.02004', 'negative/pg_objective_range': '1.389', 'negative/ref_logps_mean': '-1.017', 'negative/ref_logps_std': '0.3761', 'negative/ref_logps_min': '-1.768', 'negative/ref_logps_max': '-0.3169', 'negative/ref_logps_range': '1.451', 'negative/ref_logps_unclamped_mean': '-1.163', 'negative/ref_logps_unclamped_std': '0.4747', 'negative/ref_logps_unclamped_min': '-2.077', 'negative/ref_logps_unclamped_max': '-0.3408', 'negative/ref_logps_unclamped_range': '1.736', 'positive/kl_mean': '0.04688', 'positive/kl_std': '0.1063', 'positive/kl_min': '0.005886', 'positive/kl_max': '0.6584', 'positive/kl_range': '0.6525', 'positive/logps_mean': '-0.9943', 'positive/logps_std': '0.2881', 'positive/logps_min': '-1.65', 'positive/logps_max': '-0.3658', 'positive/logps_range': '1.284', 'positive/pg_objective_mean': '0.4689', 'positive/pg_objective_std': '0.3515', 'positive/pg_objective_min': '0.02428', 'positive/pg_objective_max': '1.353', 'positive/pg_objective_range': '1.328', 'positive/ref_logps_mean': '-0.9375', 'positive/ref_logps_std': '0.2746', 'positive/ref_logps_min': '-1.573', 'positive/ref_logps_max': '-0.3377', 'positive/ref_logps_range': '1.235', 'min_log_prob_restriction': '-3', 'parallelism/dp_size': 1, 'num_unmasked_output_tokens_seen': 2454833, 'epoch': '0.9951'}\n\n\n 99%|█████████▉| 580/583 [44:48<00:13,  4.65s/it]\u001b[A\n\n100%|█████████▉| 581/583 [44:53<00:09,  4.74s/it]\u001b[A\n\n100%|█████████▉| 582/583 [44:58<00:04,  4.69s/it]\u001b[A\n\n100%|██████████| 583/583 [45:02<00:00,  4.49s/it]\u001b[A[INFO|tokenization_utils_base.py:3417] 2026-12-11 14:33:31,792 >> chat template saved in /tmp/cc_opd_out/run/checkpoint-583/chat_template.jinja\n[INFO|tokenization_utils_base.py:2154] 2026-12-11 14:33:31,795 >> tokenizer config file saved in /tmp/cc_opd_out/run/checkpoint-583/tokenizer_config.json\n[INFO|processing_utils.py:1257] 2026-12-11 14:33:31,939 >> chat template saved in /tmp/cc_opd_out/run/checkpoint-583/chat_template.jinja\n[INFO|processing_utils.py:1278] 2026-12-11 14:33:31,940 >> processor saved in /tmp/cc_opd_out/run/checkpoint-583/processor_config.json\n12/11/2026 14:33:32 - INFO - halo.checkpoint.parallel.adapters - Saved PEFT adapters to /tmp/cc_opd_out/run/checkpoint-583\n12/11/2026 14:33:32 - INFO - halo.checkpoint.parallel.sidecars - ✓ Persisted LR scheduler to /tmp/cc_opd_out/run/checkpoint-583\n[INFO|trainer.py:2003] 2026-12-11 14:33:32,410 >> \n\nTraining completed. Do not forget to share your model on huggingface.co/models =)\n\n\n\n\n                                                 \n\u001b[A{'train_runtime': '2703', 'train_samples_per_second': '3.451', 'train_steps_per_second': '0.216', 'train_loss': '0.01617', 'negative/kl_mean': '0.01867', 'negative/kl_std': '0.01484', 'negative/kl_min': '0.003104', 'negative/kl_max': '0.05968', 'negative/kl_range': '0.05658', 'negative/logps_mean': '-0.9222', 'negative/logps_std': '0.2792', 'negative/logps_min': '-1.389', 'negative/logps_max': '-0.372', 'negative/logps_range': '1.017', 'negative/logps_unclamped_mean': '-1.028', 'negative/logps_unclamped_std': '0.3473', 'negative/logps_unclamped_min': '-1.787', 'negative/logps_unclamped_max': '-0.372', 'negative/logps_unclamped_range': '1.415', 'negative/pg_objective_mean': '-0.4616', 'negative/pg_objective_std': '0.2884', 'negative/pg_objective_min': '-0.9593', 'negative/pg_objective_max': '-0.06331', 'negative/pg_objective_range': '0.896', 'negative/ref_logps_mean': '-0.8729', 'negative/ref_logps_std': '0.269', 'negative/ref_logps_min': '-1.345', 'negative/ref_logps_max': '-0.3704', 'negative/ref_logps_range': '0.9745', 'negative/ref_logps_unclamped_mean': '-0.9735', 'negative/ref_logps_unclamped_std': '0.3326', 'negative/ref_logps_unclamped_min': '-1.716', 'negative/ref_logps_unclamped_max': '-0.3704', 'negative/ref_logps_unclamped_range': '1.346', 'positive/kl_mean': '0.01889', 'positive/kl_std': '0.009308', 'positive/kl_min': '0.005843', 'positive/kl_max': '0.03625', 'positive/kl_range': '0.03041', 'positive/logps_mean': '-1.131', 'positive/logps_std': '0.5858', 'positive/logps_min': '-2.324', 'positive/logps_max': '-0.2444', 'positive/logps_range': '2.08', 'positive/pg_objective_mean': '0.4414', 'positive/pg_objective_std': '0.3222', 'positive/pg_objective_min': '0.02255', 'positive/pg_objective_max': '1.559', 'positive/pg_objective_range': '1.536', 'positive/ref_logps_mean': '-1.093', 'positive/ref_logps_std': '0.5692', 'positive/ref_logps_min': '-2.31', 'positive/ref_logps_max': '-0.2901', 'positive/ref_logps_range': '2.02', 'min_log_prob_restriction': '-3', 'parallelism/dp_size': 1, 'num_unmasked_output_tokens_seen': 2465921, 'epoch': '1'}\n\n\n100%|██████████| 583/583 [45:02<00:00,  4.49s/it]\u001b[A\n100%|██████████| 583/583 [45:02<00:00,  4.64s/it]\n12/11/2026 14:33:32 - INFO - halo.entrypoints.script - Offline GRPO training completed successfully!\n"
+    },
+    {
+      "stage": "eval_adapter",
+      "returncode": 0,
+      "seconds": 846.7,
+      "log_tail": "[transformers] `tokenizer_class` is `LlamaTokenizerFast` but `tokenizer.json` is ByteLevel; loading `TokenizersBackend`. Set `tokenizer_class` to `TokenizersBackend` in `tokenizer_config.json`.\n[transformers] The tokenizer you are loading from 'mistralai/Ministral-3-3B-Instruct-2512-BF16' with an incorrect regex pattern: https://huggingface.co/mistralai/Mistral-Small-3.1-24B-Instruct-2503/discussions/84#69121093e8b480e709447d5e. This will lead to incorrect tokenization. You should set the `fix_mistral_regex=True` flag when loading this tokenizer to fix this issue.\n[transformers] `torch_dtype` is deprecated! Use `dtype` instead!\n\n\nLoading weights:   0%|          | 0/458 [00:00<?, ?it/s]\u001b[A\nLoading weights: 100%|██████████| 458/458 [00:00<00:00, 11010.38it/s]\n[transformers] Both `max_new_tokens` (=1024) and `max_length`(=262144) seem to have been set. `max_new_tokens` will take precedence. Please refer to the documentation for more information. (https://huggingface.co/docs/transformers/main/en/main_classes/text_generation)\ngenerated 32/40\n[transformers] Both `max_new_tokens` (=1024) and `max_length`(=262144) seem to have been set. `max_new_tokens` will take precedence. Please refer to the documentation for more information. (https://huggingface.co/docs/transformers/main/en/main_classes/text_generation)\ngenerated 40/40\n[transformers] Both `max_new_tokens` (=1024) and `max_length`(=262144) seem to have been set. `max_new_tokens` will take precedence. Please refer to the documentation for more information. (https://huggingface.co/docs/transformers/main/en/main_classes/text_generation)\ngenerated 32/541\n[transformers] Both `max_new_tokens` (=1024) and `max_length`(=262144) seem to have been set. `max_new_tokens` will take precedence. Please refer to the documentation for more information. (https://huggingface.co/docs/transformers/main/en/main_classes/text_generation)\ngenerated 64/541\n[transformers] Both `max_new_tokens` (=1024) and `max_length`(=262144) seem to have been set. `max_new_tokens` will take precedence. Please refer to the documentation for more information. (https://huggingface.co/docs/transformers/main/en/main_classes/text_generation)\ngenerated 96/541\n[transformers] Both `max_new_tokens` (=1024) and `max_length`(=262144) seem to have been set. `max_new_tokens` will take precedence. Please refer to the documentation for more information. (https://huggingface.co/docs/transformers/main/en/main_classes/text_generation)\ngenerated 128/541\n[transformers] Both `max_new_tokens` (=1024) and `max_length`(=262144) seem to have been set. `max_new_tokens` will take precedence. Please refer to the documentation for more information. (https://huggingface.co/docs/transformers/main/en/main_classes/text_generation)\ngenerated 160/541\n[transformers] Both `max_new_tokens` (=1024) and `max_length`(=262144) seem to have been set. `max_new_tokens` will take precedence. Please refer to the documentation for more information. (https://huggingface.co/docs/transformers/main/en/main_classes/text_generation)\ngenerated 192/541\n[transformers] Both `max_new_tokens` (=1024) and `max_length`(=262144) seem to have been set. `max_new_tokens` will take precedence. Please refer to the documentation for more information. (https://huggingface.co/docs/transformers/main/en/main_classes/text_generation)\ngenerated 224/541\n[transformers] Both `max_new_tokens` (=1024) and `max_length`(=262144) seem to have been set. `max_new_tokens` will take precedence. Please refer to the documentation for more information. (https://huggingface.co/docs/transformers/main/en/main_classes/text_generation)\ngenerated 256/541\n[transformers] Both `max_new_tokens` (=1024) and `max_length`(=262144) seem to have been set. `max_new_tokens` will take precedence. Please refer to the documentation for more information. (https://huggingface.co/docs/transformers/main/en/main_classes/text_generation)\ngenerated 288/541\n[transformers] Both `max_new_tokens` (=1024) and `max_length`(=262144) seem to have been set. `max_new_tokens` will take precedence. Please refer to the documentation for more information. (https://huggingface.co/docs/transformers/main/en/main_classes/text_generation)\ngenerated 320/541\n[transformers] Both `max_new_tokens` (=1024) and `max_length`(=262144) seem to have been set. `max_new_tokens` will take precedence. Please refer to the documentation for more information. (https://huggingface.co/docs/transformers/main/en/main_classes/text_generation)\ngenerated 352/541\n[transformers] Both `max_new_tokens` (=1024) and `max_length`(=262144) seem to have been set. `max_new_tokens` will take precedence. Please refer to the documentation for more information. (https://huggingface.co/docs/transformers/main/en/main_classes/text_generation)\ngenerated 384/541\n[transformers] Both `max_new_tokens` (=1024) and `max_length`(=262144) seem to have been set. `max_new_tokens` will take precedence. Please refer to the documentation for more information. (https://huggingface.co/docs/transformers/main/en/main_classes/text_generation)\ngenerated 416/541\n[transformers] Both `max_new_tokens` (=1024) and `max_length`(=262144) seem to have been set. `max_new_tokens` will take precedence. Please refer to the documentation for more information. (https://huggingface.co/docs/transformers/main/en/main_classes/text_generation)\ngenerated 448/541\n[transformers] Both `max_new_tokens` (=1024) and `max_length`(=262144) seem to have been set. `max_new_tokens` will take precedence. Please refer to the documentation for more information. (https://huggingface.co/docs/transformers/main/en/main_classes/text_generation)\ngenerated 480/541\n[transformers] Both `max_new_tokens` (=1024) and `max_length`(=262144) seem to have been set. `max_new_tokens` will take precedence. Please refer to the documentation for more information. (https://huggingface.co/docs/transformers/main/en/main_classes/text_generation)\ngenerated 512/541\n[transformers] Both `max_new_tokens` (=1024) and `max_length`(=262144) seem to have been set. `max_new_tokens` will take precedence. Please refer to the documentation for more information. (https://huggingface.co/docs/transformers/main/en/main_classes/text_generation)\ngenerated 541/541\n{\n  \"model\": \"mistralai/Ministral-3-3B-Instruct-2512-BF16\",\n  \"adapter\": \"/tmp/cc_opd_out/run\",\n  \"fresh_eval\": {\n    \"num_examples\": 40,\n    \"instruction_accuracy\": 92.5,\n    \"constraint_satisfaction\": 97.92\n  },\n  \"ifeval\": {\n    \"num_prompts\": 541,\n    \"prompt_strict_accuracy\": 57.49,\n    \"instruction_accuracy\": 66.48,\n    \"unsupported_instructions\": 18\n  }\n}\n"
+    }
+  ],
+  "started_unix": 1796992150.7031083,
+  "eval_base": {
+    "model": "mistralai/Ministral-3-3B-Instruct-2512-BF16",
+    "adapter": null,
+    "fresh_eval": {
+      "num_examples": 40,
+      "instruction_accuracy": 75.0,
+      "constraint_satisfaction": 91.46
+    },
+    "ifeval": {
+      "num_prompts": 541,
+      "prompt_strict_accuracy": 53.05,
+      "instruction_accuracy": 64.33,
+      "unsupported_instructions": 18,
+      "per_type": {
+        "change_case:capital_word_frequency": {
+          "n": 20,
+          "pass": 15,
+          "acc": 75.0
+        },
+        "change_case:english_capital": {
+          "n": 25,
+          "pass": 13,
+          "acc": 52.0
+        },
+        "change_case:english_lowercase": {
+          "n": 39,
+          "pass": 29,
+          "acc": 74.4
+        },
+        "combination:repeat_prompt": {
+          "n": 41,
+          "pass": 5,
+          "acc": 12.2
+        },
+        "combination:two_responses": {
+          "n": 24,
+          "pass": 12,
+          "acc": 50.0
+        },
+        "detectable_content:number_placeholders": {
+          "n": 27,
+          "pass": 20,
+          "acc": 74.1
+        },
+        "detectable_content:postscript": {
+          "n": 26,
+          "pass": 20,
+          "acc": 76.9
+        },
+        "detectable_format:constrained_response": {
+          "n": 10,
+          "pass": 6,
+          "acc": 60.0
+        },
+        "detectable_format:json_format": {
+          "n": 17,
+          "pass": 3,
+          "acc": 17.6
+        },
+        "detectable_format:multiple_sections": {
+          "n": 14,
+          "pass": 11,
+          "acc": 78.6
+        },
+        "detectable_format:number_bullet_lists": {
+          "n": 31,
+          "pass": 19,
+          "acc": 61.3
+        },
+        "detectable_format:number_highlighted_sections": {
+          "n": 48,
+          "pass": 47,
+          "acc": 97.9
+        },
+        "detectable_format:title": {
+          "n": 37,
+          "pass": 29,
+          "acc": 78.4
+        },
+        "keywords:existence": {
+          "n": 39,
+          "pass": 37,
+          "acc": 94.9
+        },
+        "keywords:forbidden_words": {
+          "n": 49,
+          "pass": 32,
+          "acc": 65.3
+        },
+        "keywords:frequency": {
+          "n": 39,
+          "pass": 29,
+          "acc": 74.4
+        },
+        "keywords:letter_frequency": {
+          "n": 33,
+          "pass": 22,
+          "acc": 66.7
+        },
+        "language:response_language": {
+          "n": 31,
+          "pass": 13,
+          "acc": 41.9
+        },
+        "length_constraints:nth_paragraph_first_word": {
+          "n": 12,
+          "pass": 5,
+          "acc": 41.7
+        },
+        "length_constraints:number_paragraphs": {
+          "n": 27,
+          "pass": 8,
+          "acc": 29.6
+        },
+        "length_constraints:number_sentences": {
+          "n": 46,
+          "pass": 24,
+          "acc": 52.2
+        },
+        "length_constraints:number_words": {
+          "n": 50,
+          "pass": 34,
+          "acc": 68.0
+        },
+        "punctuation:no_comma": {
+          "n": 66,
+          "pass": 57,
+          "acc": 86.4
+        },
+        "startend:end_checker": {
+          "n": 26,
+          "pass": 19,
+          "acc": 73.1
+        },
+        "startend:quotation": {
+          "n": 40,
+          "pass": 7,
+          "acc": 17.5
+        }
+      }
+    }
+  },
+  "eval_adapter": {
+    "model": "mistralai/Ministral-3-3B-Instruct-2512-BF16",
+    "adapter": "/tmp/cc_opd_out/run",
+    "fresh_eval": {
+      "num_examples": 40,
+      "instruction_accuracy": 92.5,
+      "constraint_satisfaction": 97.92
+    },
+    "ifeval": {
+      "num_prompts": 541,
+      "prompt_strict_accuracy": 57.49,
+      "instruction_accuracy": 66.48,
+      "unsupported_instructions": 18,
+      "per_type": {
+        "change_case:capital_word_frequency": {
+          "n": 20,
+          "pass": 14,
+          "acc": 70.0
+        },
+        "change_case:english_capital": {
+          "n": 25,
+          "pass": 14,
+          "acc": 56.0
+        },
+        "change_case:english_lowercase": {
+          "n": 39,
+          "pass": 29,
+          "acc": 74.4
+        },
+        "combination:repeat_prompt": {
+          "n": 41,
+          "pass": 8,
+          "acc": 19.5
+        },
+        "combination:two_responses": {
+          "n": 24,
+          "pass": 15,
+          "acc": 62.5
+        },
+        "detectable_content:number_placeholders": {
+          "n": 27,
+          "pass": 19,
+          "acc": 70.4
+        },
+        "detectable_content:postscript": {
+          "n": 26,
+          "pass": 20,
+          "acc": 76.9
+        },
+        "detectable_format:constrained_response": {
+          "n": 10,
+          "pass": 6,
+          "acc": 60.0
+        },
+        "detectable_format:json_format": {
+          "n": 17,
+          "pass": 6,
+          "acc": 35.3
+        },
+        "detectable_format:multiple_sections": {
+          "n": 14,
+          "pass": 10,
+          "acc": 71.4
+        },
+        "detectable_format:number_bullet_lists": {
+          "n": 31,
+          "pass": 19,
+          "acc": 61.3
+        },
+        "detectable_format:number_highlighted_sections": {
+          "n": 48,
+          "pass": 47,
+          "acc": 97.9
+        },
+        "detectable_format:title": {
+          "n": 37,
+          "pass": 35,
+          "acc": 94.6
+        },
+        "keywords:existence": {
+          "n": 39,
+          "pass": 35,
+          "acc": 89.7
+        },
+        "keywords:forbidden_words": {
+          "n": 49,
+          "pass": 33,
+          "acc": 67.3
+        },
+        "keywords:frequency": {
+          "n": 39,
+          "pass": 23,
+          "acc": 59.0
+        },
+        "keywords:letter_frequency": {
+          "n": 33,
+          "pass": 20,
+          "acc": 60.6
+        },
+        "language:response_language": {
+          "n": 31,
+          "pass": 13,
+          "acc": 41.9
+        },
+        "length_constraints:nth_paragraph_first_word": {
+          "n": 12,
+          "pass": 5,
+          "acc": 41.7
+        },
+        "length_constraints:number_paragraphs": {
+          "n": 27,
+          "pass": 8,
+          "acc": 29.6
+        },
+        "length_constraints:number_sentences": {
+          "n": 46,
+          "pass": 29,
+          "acc": 63.0
+        },
+        "length_constraints:number_words": {
+          "n": 50,
+          "pass": 28,
+          "acc": 56.0
+        },
+        "punctuation:no_comma": {
+          "n": 66,
+          "pass": 58,
+          "acc": 87.9
+        },
+        "startend:end_checker": {
+          "n": 26,
+          "pass": 17,
+          "acc": 65.4
+        },
+        "startend:quotation": {
+          "n": 40,
+          "pass": 20,
+          "acc": 50.0
+        }
+      }
+    }
+  },
+  "done": true
+}
