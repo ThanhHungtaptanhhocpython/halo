@@ -378,6 +378,9 @@ def test_general_check_scoring() -> None:
     assert score_math("#### 1,000", "1000") is True
     assert score_math("#### 71", "72") is False
     assert score_math("no answer", "72") is False
+    # gsm8k gold is the whole worked solution, not the number alone
+    assert score_math("#### 24", "Natalia sold 48/2 = 24 clips.\n#### 24") is True
+    assert score_math("#### 25", "Natalia sold 48/2 = 24 clips.\n#### 24") is False
 
     assert extract_choice("The answer is C.", 4) == "C"
     assert extract_choice("Answer: (b)", 4) == "B"

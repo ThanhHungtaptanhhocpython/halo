@@ -50,7 +50,10 @@ def _normalize_number(raw: str) -> str:
 
 
 def score_math(response: str, gold: str) -> bool:
-    return extract_final_number(response) != "" and extract_final_number(response) == _normalize_number(gold)
+    """Both sides go through the same extractor: gsm8k gold carries the full worked solution."""
+    predicted = extract_final_number(response)
+    expected = extract_final_number(gold)
+    return predicted != "" and expected != "" and predicted == expected
 
 
 def extract_choice(response: str, n_choices: int) -> str:
