@@ -366,6 +366,29 @@ def test_resume_and_row_id() -> None:
         _validate_row(rows[0])
 
 
+def test_general_check_scoring() -> None:
+    from general_check import extract_choice, extract_final_number, score_choice, score_math
+
+    assert extract_final_number("so 1+1=2\n#### 2") == "2"
+    assert extract_final_number("#### 1,234") == "1234"
+    assert extract_final_number("the total is 18 dollars") == "18"
+    assert extract_final_number("#### -3.5") == "-3.5"
+    assert extract_final_number("no digits here") == ""
+    assert score_math("#### 72", "72") is True
+    assert score_math("#### 1,000", "1000") is True
+    assert score_math("#### 71", "72") is False
+    assert score_math("no answer", "72") is False
+
+    assert extract_choice("The answer is C.", 4) == "C"
+    assert extract_choice("Answer: (b)", 4) == "B"
+    assert extract_choice("B", 4) == "B"
+    assert extract_choice("I think D is right", 4) == "D"
+    assert extract_choice("E", 4) == ""  # out of range for a four-option question
+    assert extract_choice("nothing to parse", 4) == ""
+    assert score_choice("The answer is C.", 2, 4) is True
+    assert score_choice("The answer is A.", 2, 4) is False
+
+
 def test_batch_order() -> None:
     from eval_cc_opd import _batch_order
 
@@ -420,6 +443,7 @@ def main() -> None:
     test_ifeval_export_and_eval_loader()
     test_select_if_examples_from_local_jsonl()
     test_resume_and_row_id()
+    test_general_check_scoring()
     test_batch_order()
     test_resolve_adapter_path()
     print("ALL_CC_OPD_CPU_TESTS_PASSED")
