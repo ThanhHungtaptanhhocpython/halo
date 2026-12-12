@@ -77,11 +77,20 @@ def _resolve_adapter_path(adapter_path: str) -> str:
     return adapter_path
 
 
+def _chat_kwargs(enable_thinking: int | None) -> dict:
+    """Qwen3 templates switch reasoning on by default; -1 keeps the template default."""
+    if enable_thinking is None or enable_thinking < 0:
+        return {}
+    return {"enable_thinking": bool(enable_thinking)}
+
+
 def _generate(
-    model, tokenizer, instruction: str, max_new_tokens: int, device: torch.device, *, temperature: float = 0.0
+    model, tokenizer, instruction: str, max_new_tokens: int, device: torch.device, *,
+    temperature: float = 0.0, enable_thinking: int | None = None,
 ) -> str:
     prompt = tokenizer.apply_chat_template(
-        [{"role": "user", "content": instruction}], tokenize=False, add_generation_prompt=True
+        [{"role": "user", "content": instruction}], tokenize=False, add_generation_prompt=True,
+        **_chat_kwargs(enable_thinking),
     )
     inputs = tokenizer(prompt, return_tensors="pt", add_special_tokens=False).to(device)
     with torch.no_grad():
@@ -103,7 +112,7 @@ def _batch_order(lengths: list[int], batch_size: int) -> list[list[int]]:
 
 def _generate_batch(
     model, tokenizer, instructions: list[str], max_new_tokens: int, device: torch.device, *,
-    batch_size: int = 16, temperature: float = 0.0,
+    batch_size: int = 16, temperature: float = 0.0, enable_thinking: int | None = None,
 ) -> list[str]:
     """Generate every instruction, ``batch_size`` at a time, longest first; returns input order.
 
@@ -111,7 +120,10 @@ def _generate_batch(
     only faster: eval has a two-hour budget per model.
     """
     prompts = [
-        tokenizer.apply_chat_template([{"role": "user", "content": inst}], tokenize=False, add_generation_prompt=True)
+        tokenizer.apply_chat_template(
+            [{"role": "user", "content": inst}], tokenize=False, add_generation_prompt=True,
+            **_chat_kwargs(enable_thinking),
+        )
         for inst in instructions
     ]
     responses = [""] * len(prompts)
@@ -144,11 +156,13 @@ def _score_fresh(
     instructions = [build_instruction(query, specs) for query, specs in examples]
     if batch_size > 1:
         responses = _generate_batch(
-            model, tokenizer, instructions, max_new_tokens, device, batch_size=batch_size, temperature=temperature
+            model, tokenizer, instructions, max_new_tokens, device, batch_size=batch_size, temperature=temperature,
+            enable_thinking=enable_thinking,
         )
     else:
         responses = [
-            _generate(model, tokenizer, inst, max_new_tokens, device, temperature=temperature) for inst in instructions
+            _generate(model, tokenizer, inst, max_new_tokens, device, temperature=temperature,
+                      enable_thinking=enable_thinking) for inst in instructions
         ]
     for response, (_, specs) in zip(responses, examples):
         all_ok, frac = verify_all_constraints(response, specs)
@@ -173,11 +187,13 @@ def _score_ifeval(
     prompts = [prompt for prompt, _, _ in items]
     if batch_size > 1:
         responses = _generate_batch(
-            model, tokenizer, prompts, max_new_tokens, device, batch_size=batch_size, temperature=temperature
+            model, tokenizer, prompts, max_new_tokens, device, batch_size=batch_size, temperature=temperature,
+            enable_thinking=enable_thinking,
         )
     else:
         responses = [
-            _generate(model, tokenizer, prompt, max_new_tokens, device, temperature=temperature) for prompt in prompts
+            _generate(model, tokenizer, prompt, max_new_tokens, device, temperature=temperature,
+                      enable_thinking=enable_thinking) for prompt in prompts
         ]
     for response, (_, ids, kws) in zip(responses, items):
         all_ok, frac, details = verify_instruction_list(response, ids, kws)
@@ -214,6 +230,8 @@ def main() -> None:
                         help="seed for sampling; greedy (temperature 0) makes it cosmetic but the judges vary it")
     parser.add_argument("--temperature", type=float, default=0.0, help="0 = greedy; >0 samples with --seed")
     parser.add_argument("--limit", type=int, default=0, help="score only the first N items (0 = all)")
+    parser.add_argument("--enable_thinking", type=int, default=-1, choices=[-1, 0, 1],
+                        help="Qwen3-style reasoning toggle: -1 = chat-template default, 0 = off, 1 = on")
     parser.add_argument("--batch_size", type=int, default=16,
                         help="prompts decoded per forward pass (1 = one at a time); greedy output is the same")
     parser.add_argument("--parity_check", type=int, default=0,
@@ -282,18 +300,19 @@ def main() -> None:
         "temperature": args.temperature,
         "max_new_tokens": args.max_new_tokens,
         "batch_size": args.batch_size,
+        "enable_thinking": args.enable_thinking,
     }
     if parity_metrics is not None:
         metrics["parity_check"] = parity_metrics
     if args.fresh_eval is not None:
         metrics["fresh_eval"] = _score_fresh(
             model, tokenizer, _load_examples(args.fresh_eval)[: args.limit or None], args.max_new_tokens, device,
-            temperature=args.temperature, batch_size=args.batch_size,
+            temperature=args.temperature, batch_size=args.batch_size, enable_thinking=args.enable_thinking,
         )
     if args.ifeval_json is not None:
         metrics["ifeval"] = _score_ifeval(
             model, tokenizer, _load_ifeval_items(args.ifeval_json)[: args.limit or None], args.max_new_tokens, device,
-            temperature=args.temperature, batch_size=args.batch_size,
+            temperature=args.temperature, batch_size=args.batch_size, enable_thinking=args.enable_thinking,
         )
     print(json.dumps(metrics, indent=2, ensure_ascii=False))
     if args.output_json:
