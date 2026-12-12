@@ -1,0 +1,111 @@
+{
+ "setting": "eval_cc_opd.py, temperature 0.6, top_p 1.0, max 1024 new tokens, 1x H200; full outputs in HF dataset duythduong/ccopd-ministral3-3b-evals",
+ "models": {
+  "base": {
+   "per_seed": {
+    "0": {
+     "ifeval_strict": 52.68,
+     "ifeval_instruction": 63.43,
+     "gsm8k": 89.61,
+     "mmlu": 61.52
+    },
+    "1": {
+     "ifeval_strict": 50.46,
+     "ifeval_instruction": 62.29,
+     "gsm8k": 88.32,
+     "mmlu": 61.52
+    },
+    "2": {
+     "ifeval_strict": 52.13,
+     "ifeval_instruction": 62.48,
+     "gsm8k": 90.22,
+     "mmlu": 62.51
+    }
+   },
+   "summary": {
+    "gsm8k": {
+     "mean": 89.38,
+     "std": 0.97
+    },
+    "ifeval_instruction": {
+     "mean": 62.73,
+     "std": 0.61
+    },
+    "ifeval_strict": {
+     "mean": 51.76,
+     "std": 1.16
+    },
+    "mmlu": {
+     "mean": 61.85,
+     "std": 0.57
+    }
+   }
+  },
+  "v2": {
+   "per_seed": {
+    "0": {
+     "ifeval_strict": 55.64,
+     "ifeval_instruction": 66.45,
+     "gsm8k": 88.86,
+     "mmlu": 61.62
+    },
+    "1": {
+     "ifeval_strict": 53.42,
+     "ifeval_instruction": 63.56,
+     "gsm8k": 89.31,
+     "mmlu": 62.21
+    },
+    "2": {
+     "ifeval_strict": 54.53,
+     "ifeval_instruction": 64.6,
+     "gsm8k": 88.1,
+     "mmlu": 62.01
+    }
+   },
+   "summary": {
+    "gsm8k": {
+     "mean": 88.76,
+     "std": 0.61
+    },
+    "ifeval_instruction": {
+     "mean": 64.87,
+     "std": 1.46
+    },
+    "ifeval_strict": {
+     "mean": 54.53,
+     "std": 1.11
+    },
+    "mmlu": {
+     "mean": 61.95,
+     "std": 0.3
+    }
+   }
+  },
+  "retrain": {
+   "per_seed": {
+    "0": {
+     "ifeval_strict": 52.87,
+     "ifeval_instruction": 64.51
+    },
+    "1": {
+     "ifeval_strict": 54.16,
+     "ifeval_instruction": 64.54
+    },
+    "2": {
+     "ifeval_strict": 52.68,
+     "ifeval_instruction": 63.71
+    }
+   },
+   "summary": {
+    "ifeval_instruction": {
+     "mean": 64.25,
+     "std": 0.47
+    },
+    "ifeval_strict": {
+     "mean": 53.24,
+     "std": 0.81
+    }
+   }
+  }
+ }
+}
