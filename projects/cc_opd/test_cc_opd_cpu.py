@@ -366,6 +366,20 @@ def test_resume_and_row_id() -> None:
         _validate_row(rows[0])
 
 
+def test_eval_scorer_signatures() -> None:
+    """Regression: --enable_thinking must be accepted by every scorer the CLI feeds it to."""
+    import inspect
+
+    from eval_cc_opd import _chat_kwargs, _generate, _generate_batch, _score_fresh, _score_ifeval
+
+    for fn in (_score_fresh, _score_ifeval, _generate, _generate_batch):
+        assert "enable_thinking" in inspect.signature(fn).parameters, fn.__name__
+    assert _chat_kwargs(-1) == {}      # keep the chat template's own default
+    assert _chat_kwargs(None) == {}
+    assert _chat_kwargs(0) == {"enable_thinking": False}
+    assert _chat_kwargs(1) == {"enable_thinking": True}
+
+
 def test_general_check_scoring() -> None:
     from general_check import extract_choice, extract_final_number, score_choice, score_math
 
@@ -446,6 +460,7 @@ def main() -> None:
     test_ifeval_export_and_eval_loader()
     test_select_if_examples_from_local_jsonl()
     test_resume_and_row_id()
+    test_eval_scorer_signatures()
     test_general_check_scoring()
     test_batch_order()
     test_resolve_adapter_path()

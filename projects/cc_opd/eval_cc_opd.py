@@ -150,7 +150,7 @@ def _generate_batch(
 
 def _score_fresh(
     model, tokenizer, examples, max_new_tokens: int, device: torch.device, *,
-    temperature: float = 0.0, batch_size: int = 16,
+    temperature: float = 0.0, batch_size: int = 16, enable_thinking: int | None = None,
 ) -> dict:
     instruction_hits, frac_sum = 0, 0.0
     instructions = [build_instruction(query, specs) for query, specs in examples]
@@ -178,7 +178,7 @@ def _score_fresh(
 
 def _score_ifeval(
     model, tokenizer, items, max_new_tokens: int, device: torch.device, *,
-    temperature: float = 0.0, batch_size: int = 16,
+    temperature: float = 0.0, batch_size: int = 16, enable_thinking: int | None = None,
 ) -> dict:
     strict_hits, frac_sum = 0, 0.0
     per_type: Counter = Counter()
