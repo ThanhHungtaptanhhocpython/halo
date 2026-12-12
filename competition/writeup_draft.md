@@ -86,6 +86,10 @@ difference 0.48), because bf16 GPU kernels are not deterministic and small diffe
 the method gives +1.5 to +2.8 over two training runs; v2 is the better of the two. Say this plainly in the writeup:
 judges retrain the top 5.
 
+Teacher ceiling: Ministral-3-14B scores 63.40 IFEval strict (72.15 instruction-level), same eval, seed 0. The base
+3B is 11.6 points below it; v2 closes 2.77 of those (about a quarter), the retrain 1.48. The verifier term in the
+reward does not depend on the teacher, so the teacher is not a hard cap, but it shows how much room is left.
+
 Compared with the paper (Table 1): Qwen3-4B gains +2.3 on IFEval (83.8 → 86.1) and Qwen2.5-1.5B gains +32.4
 (43.6 → 76.0), online on 32 GPUs with 16,968 prompts, ~1.5M rollouts and 12,000 gradient steps. Ours: offline, 1 GPU,
 1,354 prompts, 9,825 rollouts (~1/150), 583 steps.
