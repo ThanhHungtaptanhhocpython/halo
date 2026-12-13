@@ -44,7 +44,7 @@ description: >-
   instruction types plus a set of length, format and keyword checks. Training data mixes ~500 real
   multi-constraint prompts from allenai/IF_multi_constraints_upto5 (100% exact and near-duplicate
   overlap with google/IFEval removed) with ~200 synthetic prompts from constraints.py. We train a
-  LoRA adapter (r=16) for one epoch on one H200 with the heavily reduced KL anchor (kl_beta 0.05).
+  LoRA adapter (r=16) for three epochs on one H200 with the heavily reduced KL anchor (kl_beta 0.05).
 
 # The commit of whitecircle/halo's competition branch that your work starts from: 40 lowercase hex
 # characters. It has to be a Halo commit, not one of your own. setup.sh fills it in. Everything between it
@@ -69,6 +69,8 @@ run:
   gpus: 1           # GPUs it needs, 1 to 8, on one node
   hardware: "H200"
   minutes: 40       # 3 epochs on one H200 (2265-2390s); eval_command takes ~16 min with --batch_size 16
+  # base_commit 4a6c0a60 is from before the competition branch moved to Halo 1.3.1, so the judges rerun on
+  # the 1.3.0 image. Every H200 number here was measured on public.ecr.aws/whitecircle/halo:hopper-1.3.0.
 
 # ------------------------------------------------------------------------------------------------------------
 # 3. What you measured                                                                          (every track)
@@ -84,11 +86,16 @@ result:
   value: 79.55      # mean of the 3 training seeds (79.67 / 80.04 / 78.93)
   repeats: 3        # seeds 42, 43, 44: retrained three times, each scored with the same decoder
   seed: 42
-  conditions: "Qwen3-4B-Instruct-2507 base vs the LoRA adapter; greedy decoding (temperature 0, do_sample=false), max_new_tokens 768, chat template without a second BOS, 541 google/IFEval prompts scored prompt-strict, plus 40 synthetic multi-constraint prompts (constraints.py, seed 9999) scored instruction-accuracy and constraint-satisfaction"
+  conditions: "Qwen3-4B-Instruct-2507 base vs the LoRA adapter on one H200, public.ecr.aws/whitecircle/halo:hopper-1.3.0, no HF token; greedy decoding (temperature 0, do_sample=false), max_new_tokens 768, batch 16, chat template without a second BOS; 541 google/IFEval prompts scored prompt-strict, plus 40 synthetic multi-constraint prompts (constraints.py, seed 9999) scored instruction-accuracy and constraint-satisfaction. Decoding is deterministic, so a seed repeats the training run and not the decode."
   # Every point you measured, slowdowns included, and every point your category requires. A submission that
   # leaves one out isn't judged. For SFT step time the required points are sequence lengths 1k, 2k, 4k, 8k,
   # 16k and 32k, each at batch size 1 and at the largest batch that fits. Long-context work also needs 64k
   # and 128k.
+  # Sources for the points below: IFEval prompt-strict and instruction accuracy per seed, with the
+  # per_type breakdown, are in eval_report.json in ThanhHung2234/ccopd-qwen3-4b-3ep-h200; the general
+  # check json and baseline_models.json are in ThanhHung2234/ccopd-hf-trial-data. Neither report is
+  # committed to this repo, so competition/SUBMISSION.md is the in-tree copy. The 541-prompt
+  # denominator checks out exactly on all three seeds: 431/541 = 79.67, 433/541 = 80.04, 427/541 = 78.93.
   points:          # H200, batch-16 greedy, base vs each 3-epoch seed
   - {label: "IFEval prompt-strict accuracy, seed 42", baseline: 78.0, value: 79.67}
   - {label: "IFEval prompt-strict accuracy, seed 43", baseline: 78.0, value: 80.04}
@@ -124,13 +131,13 @@ finetune:
                         # make it public for your final submission.
   recipe: "projects/cc_opd/cc_opd_offline_grpo_submit.yaml"
   command: "torchrun --nproc_per_node=1 scripts/training/grpo/offline.py projects/cc_opd/cc_opd_offline_grpo_submit.yaml --model_name_or_path=Qwen/Qwen3-4B-Instruct-2507 --output_dir=/tmp/cc_opd_out/qwen3-4b-submit --seed=42 --num_train_epochs=3.0 --report_to=none"
-  dataset: "ThanhHung2234/ccopd-hf-trial-data (private now, made public for the final submission)"
+  dataset: "ThanhHung2234/ccopd-hf-trial-data"   # private until the final submission: train.jsonl plus the two eval exports
   dataset_code: "projects/cc_opd/prepare_offline_grpo_data.py (with if_data.py, constraints.py, ifeval_verifiers.py, scoring.py)"
   generated_with: ["huggingface: Qwen/Qwen3-4B-Instruct-2507 (frozen base rolls the completions and scores them as the Self-CC-OPD teacher)"]
   eval_command: "python projects/cc_opd/eval_cc_opd.py --model_name_or_path Qwen/Qwen3-4B-Instruct-2507 --adapter_path ThanhHung2234/ccopd-qwen3-4b-3ep-h200 --ifeval_json projects/cc_opd/data/ifeval_eval.json --fresh_eval projects/cc_opd/data/fresh_eval.json --max_new_tokens 768 --batch_size 16 --seed 42 --output_json /tmp/cc_opd_eval.json"
   eval_data: "projects/cc_opd/data/ifeval_eval.json (all 541 google/IFEval prompts, exported token-free) and projects/cc_opd/data/fresh_eval.json (40 synthetic multi-constraint items, constraints.py seed 9999)"
-  post: ""              # FOR YOUR FINAL SUBMISSION: address of your post on X (https://x.com/<you>/status/<number>)
-                        # about what you fine-tuned with Halo, with a link to your writeup
+  post: "TODO: address of the X post about this fine-tune, https://x.com/<you>/status/<number>, with a link to the writeup. Not posted yet."
+        # Required for a post-training track at the final submission. Nothing has been posted.
 
 # ------------------------------------------------------------------------------------------------------------
 # 6. Best-use tracks                                                               (anything in partner_tracks)
@@ -166,19 +173,50 @@ final_review: false   # set true on the commit we hand in, once the numbers are 
 #   3. Upload the archive to a Hugging Face repository, public by your final submission, and list its
 #      https://huggingface.co/ address here. An archive under 10 MB can be committed instead: list its path,
 #      for example trajectories.tar.gz.
-trajectories: []
+trajectories: []    # TODO: nothing attached yet. Attach this submission's agent sessions (scan, redact,
+                    # tar) or a https://huggingface.co/ address for an archive over 10 MB.
 builds_on:
   - "CC-OPD: counterfactual preference distillation (scoring.py implements Eqs. 2-7 and the clipped aggregate)"
   - "commit 5543120a by @dtduy77 on this repo (teammate): tokenizer double-BOS fix, cut-off rollout drop, IFEval verifier kwargs"
-writeup: ""         # address of your writeup on your HuggingFace Space or on Lovable, open to anyone
-                    # without signing in. Required with final_review: true. Keep it online until results
+writeup: "TODO: address of the writeup on a HuggingFace Space or on Lovable, published before the final submission. Nothing is published yet."
+                    # Required with final_review: true. Keep it online until results
                     # are out. Cover: what you did and why, method, results, how to
                     # reproduce, third-party materials, your team lead (Team lead: @your-github-handle), and
                     # a "Platforms used" section.
-artifacts: []       # paths with logs, traces or profiles
-agents: []          # coding agents used: - {name: "Claude Code", model: "..."}
-notes: "Offline GRPO: prep (prepare_offline_grpo_data.py) writes prompt/completions/rewards ahead of time on GPU; the judged run.command therefore trains directly from the frozen file projects/cc_opd/data/train.jsonl, and the same file is published on HuggingFace. Numbers come from three HF Jobs on one H200 (train+eval per seed) plus one eval-only sweep that scores the base model and every adapter with the same decoder; reports live in each model repo (e.g. https://huggingface.co/ThanhHung2234/ccopd-qwen3-4b-3ep-h200/blob/main/eval_report.json). Decoding is greedy with --batch_size 16, so a seed repeats the TRAINING run, not the decoding; all three seeds beat the base model on every metric. eval_adapter took 836-962s per seed (the 2-hour rule is comfortable). General capability was spot-checked on gsm8k and MMLU (100 questions each, same decoder). Prep and eval are both token-free. The A100 numbers from an earlier Spaces run are NOT used anywhere: every number reported here comes from the H200 job."
-limitations: "Only instruction-following style constraints are rewarded, so nothing here improves knowledge, math or tool use beyond what the KL anchor preserves; we did not run a full general-capability suite, only a spot check. Verifier scores are heuristic (regex/word counts), so a response can satisfy the checker while reading badly. Two of the 25 IFEval instruction types stay unsupported and are scored neutrally. Prep needs one GPU to roll and score completions; it is not part of the judged command. Training data is small (571 rows from about 700 prompts) and drawn from two sources, so gains may not transfer to very different instruction styles. Two instruction types get slightly worse on every seed: keywords:letter_frequency 69.7 -> 63.6 and change_case:capital_word_frequency 90.0 -> 85.0 (n=33 and n=20, i.e. 2-3 prompts each), and punctuation:no_comma drifts down 1.6 points. The general-capability spot check on 100 gsm8k and 100 MMLU questions is flat within noise (math 92.0 -> 91.0, knowledge 39.0 -> 36.0), so we cannot claim the model got better at general tasks; 100 items per set is too few to detect a 3-point move."
+artifacts: []       # TODO: no log, trace or profile is committed. List the paths if you commit the eval logs.
+agents:             # coding agents used. Add every other agent you used, with the model it ran.
+  - {name: "Mistral Vibe", model: "TODO: the model id used for these sessions"}
+notes: >-
+  Numbers come from HuggingFace Jobs, each run on the `h200` flavor default of the submit scripts under
+  projects/cc_opd/ and on public.ecr.aws/whitecircle/halo:hopper-1.3.0: three train+eval runs at seeds 42,
+  43 and 44, one eval-only sweep that scores the base model and every adapter with the same decoder, one
+  general-capability check and one baseline sweep. The reports are
+  eval_report.json in the model repo (ThanhHung2234/ccopd-qwen3-4b-3ep-h200) and the general-check and
+  baseline files in the data repo (ThanhHung2234/ccopd-hf-trial-data). No report is committed here, so
+  competition/SUBMISSION.md holds the same numbers in the tree. Decoding is deterministic at
+  --batch_size 16, so a seed repeats the training run and not the decode, and all three seeds beat the
+  base model on the headline metric and on instruction accuracy. eval_adapter took 836-962 s per seed,
+  inside the 2-hour eval budget. The judged run.command trains from the frozen file
+  projects/cc_opd/data/train.jsonl, so it starts at step one with no rollout pass and no reward model;
+  prep (prepare_offline_grpo_data.py) is the GPU step that wrote that file and is described by
+  dataset_code, not run by the judges. Prep and eval both need no HF token. An earlier one-epoch trial
+  on an A100 HuggingFace Space is not used anywhere in this submission.
+limitations: >-
+  The gain is small: prompt-strict 78.00 -> 79.55 is +1.55 points with a seed spread of 0.57, so the
+  mean sits about 2.7 seed standard deviations above the base, and the weakest seed (78.93) is 5 prompts
+  above the base on a 541-prompt set. Only instruction-following style constraints are rewarded, so
+  nothing here improves knowledge, math or tool use beyond what the KL anchor keeps. The general spot
+  check on 100 gsm8k and 100 MMLU items reads 92.0 -> 91.0 and 39.0 -> 36.0, and 100 items cannot
+  resolve a 3-point move, so we claim nothing either way. Verifier scores are heuristics (regex, word
+  counts, Unicode script names), so a response can pass the checker while reading badly. One instruction
+  type has no full check: language:response_language falls back to a 14-entry script map, which covers 13
+  of its 31 instances in this set; the other 18, Latin-script and unmapped scripts among them, are
+  scored as satisfied rather than verified, and that lifts base and adapter alike. Two types get worse on
+  every seed: keywords:letter_frequency 69.7 -> 63.6 and change_case:capital_word_frequency 90.0 -> 85.0
+  (n=33 and n=20, i.e. 2-3 prompts each), and punctuation:no_comma drops 1.6 points. Prep needs one GPU
+  to roll and score completions, though it is not part of the judged command. Training data is small:
+  571 rows from about 700 prompts and two sources, so the gain may not transfer to other instruction
+  styles.
 # Name the exact model you worked on as `model` under `extra`, by its Hub ID: submissions are compared on the same
 # model and GPU type. If you measured with a reference row, also name it as `reference_row`.
 # Every value under `extra` is a quoted string.
