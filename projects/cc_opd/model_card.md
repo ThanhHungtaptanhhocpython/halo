@@ -1,5 +1,6 @@
 ---
 base_model: Qwen/Qwen3-4B-Instruct-2507
+license: apache-2.0
 library_name: peft
 language:
 - en
@@ -89,7 +90,7 @@ list is in `competition/SUBMISSION.md` of the branch.
 
 ## Licence and attribution
 
-Licence: TODO, follow the licence declared on the base model's card before publishing.
+Licence: `apache-2.0` (following `Qwen/Qwen3-4B-Instruct-2507`).
 
 Built on Qwen/Qwen3-4B-Instruct-2507, `allenai/IF_multi_constraints_upto5` and `google/IFEval`, and on
 CC-OPD for the counterfactual objective. Team lead: @ThanhHungtaptanhhocpython.

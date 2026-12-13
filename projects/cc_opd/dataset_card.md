@@ -1,6 +1,7 @@
 ---
 language:
 - en
+license: odc-by
 tags:
 - halo
 - white-circle-halo-competition
@@ -69,7 +70,13 @@ score while reading badly. The file is small: 571 rows from about 700 prompts an
 
 ## Licence and attribution
 
-Licence: TODO, follow the licences declared on each source dataset's card
-(`allenai/IF_multi_constraints_upto5`, `google/IFEval`, `openai/gsm8k`, `cais/mmlu`) before publishing.
+Source licences (verified on Hugging Face):
+- `allenai/IF_multi_constraints_upto5`: `odc-by`
+- `google/IFEval`: `apache-2.0`
+- `openai/gsm8k`: `mit`
+- `cais/mmlu`: `mit`
+- `Qwen/Qwen3-4B-Instruct-2507` (used to roll and score completions): `apache-2.0`
+
+This derived dataset is shared under `odc-by` (with `apache-2.0` / `mit` attribution for the upstream benchmarks and base model listed above).
 
 Team lead: @ThanhHungtaptanhhocpython.
