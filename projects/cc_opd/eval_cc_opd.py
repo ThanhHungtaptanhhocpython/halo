@@ -4,6 +4,7 @@ Tasks (``--tasks``, comma separated):
 
 * ``ifeval`` — all 541 google/IFEval prompts, scored with the pure-Python verifiers in ifeval_verifiers.py
   (prompt-level strict accuracy and instruction-level accuracy).
+* ``ifbench`` — allenai IFBench test (vendored verifiers under ``vendor/ifbench``); prompt-level strict accuracy.
 * ``gsm8k`` — the 1,319 openai/gsm8k test problems, exact match on the final number (math regression check).
 * ``mmlu`` — every 14th question of cais/mmlu ``all`` test (1,003 questions, fixed), letter match (knowledge check).
 * ``fresh`` — the synthetic multi-constraint set written by prepare_offline_grpo_data.py (needs ``--fresh_eval``);
@@ -125,6 +126,15 @@ def _score_ifeval(model, tokenizer, args) -> dict:
     }
 
 
+def _score_ifbench(model, tokenizer, args) -> dict:
+    from ifbench_score import DEFAULT_IFEVAL_TEST, load_ifbench_items, score_ifbench_responses
+
+    path = Path(args.ifbench_json) if getattr(args, "ifbench_json", None) else DEFAULT_IFEVAL_TEST
+    items = _limit(load_ifbench_items(path), args.limit)
+    responses = _generate_batch(model, tokenizer, [it["prompt"] for it in items], args, args.max_new_tokens)
+    return score_ifbench_responses(items, responses, loose=bool(getattr(args, "ifbench_loose", False)))
+
+
 def _gsm8k_answer(text: str) -> str | None:
     tail = text.split("####")[-1] if "####" in text else text
     numbers = _NUMBER_RE.findall(tail)
@@ -199,7 +209,13 @@ def _score_fresh(model, tokenizer, args) -> dict:
     }
 
 
-_TASKS = {"ifeval": _score_ifeval, "gsm8k": _score_gsm8k, "mmlu": _score_mmlu, "fresh": _score_fresh}
+_TASKS = {
+    "ifeval": _score_ifeval,
+    "ifbench": _score_ifbench,
+    "gsm8k": _score_gsm8k,
+    "mmlu": _score_mmlu,
+    "fresh": _score_fresh,
+}
 
 
 def main() -> None:
@@ -214,6 +230,8 @@ def main() -> None:
     parser.add_argument("--batch_size", type=int, default=32, help="prompts decoded together")
     parser.add_argument("--limit", type=int, default=0, help="first N items per task (0 = all); for smoke tests")
     parser.add_argument("--ifeval_json", type=Path, default=None, help="local IFEval export; default google/IFEval")
+    parser.add_argument("--ifbench_json", type=Path, default=None, help="IFBench_test.jsonl; default projects/cc_opd/data/")
+    parser.add_argument("--ifbench_loose", action="store_true", help="use IFBench loose scorer instead of strict")
     parser.add_argument("--fresh_eval", type=Path, default=None, help="fresh_eval.json from the prep step")
     parser.add_argument("--output_json", type=Path, default=None)
     args = parser.parse_args()
