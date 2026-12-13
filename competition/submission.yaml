@@ -127,11 +127,10 @@ optimization:
 # 5. Post-training tracks                                                                         (ft-* only)
 # ------------------------------------------------------------------------------------------------------------
 finetune:
-  checkpoint: "ThanhHung2234/ccopd-qwen3-4b-3ep-h200"  # seed 42 of the 3-epoch recipe; private until the final submission
-                        # make it public for your final submission.
+  checkpoint: "ThanhHung2234/ccopd-qwen3-4b-3ep-h200"  # seed 42 of the 3-epoch recipe (public)
   recipe: "projects/cc_opd/cc_opd_offline_grpo_submit.yaml"
   command: "torchrun --nproc_per_node=1 scripts/training/grpo/offline.py projects/cc_opd/cc_opd_offline_grpo_submit.yaml --model_name_or_path=Qwen/Qwen3-4B-Instruct-2507 --output_dir=/tmp/cc_opd_out/qwen3-4b-submit --seed=42 --num_train_epochs=3.0 --report_to=none"
-  dataset: "ThanhHung2234/ccopd-hf-trial-data"   # private until the final submission: train.jsonl plus the two eval exports
+  dataset: "ThanhHung2234/ccopd-hf-trial-data"   # public: train.jsonl plus the two eval exports
   dataset_code: "projects/cc_opd/prepare_offline_grpo_data.py (with if_data.py, constraints.py, ifeval_verifiers.py, scoring.py)"
   generated_with: ["huggingface: Qwen/Qwen3-4B-Instruct-2507 (frozen base rolls the completions and scores them as the Self-CC-OPD teacher)"]
   eval_command: "python projects/cc_opd/eval_cc_opd.py --model_name_or_path Qwen/Qwen3-4B-Instruct-2507 --adapter_path ThanhHung2234/ccopd-qwen3-4b-3ep-h200 --ifeval_json projects/cc_opd/data/ifeval_eval.json --fresh_eval projects/cc_opd/data/fresh_eval.json --max_new_tokens 768 --batch_size 16 --seed 42 --output_json /tmp/cc_opd_eval.json"
@@ -178,8 +177,8 @@ trajectories: []    # TODO: nothing attached yet. Attach this submission's agent
 builds_on:
   - "CC-OPD: counterfactual preference distillation (scoring.py implements Eqs. 2-7 and the clipped aggregate)"
   - "commit 5543120a by @dtduy77 on this repo (teammate): tokenizer double-BOS fix, cut-off rollout drop, IFEval verifier kwargs"
-writeup: "TODO: address of the writeup on a HuggingFace Space or on Lovable, published before the final submission. Nothing is published yet."
-                    # Required with final_review: true. Keep it online until results
+writeup: "https://huggingface.co/spaces/ThanhHung2234/ccopd-qwen3-4b-writeup"
+                    # Direct static URL: https://thanhhung2234-ccopd-qwen3-4b-writeup.static.hf.space
                     # are out. Cover: what you did and why, method, results, how to
                     # reproduce, third-party materials, your team lead (Team lead: @your-github-handle), and
                     # a "Platforms used" section.
