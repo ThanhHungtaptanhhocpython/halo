@@ -44,8 +44,12 @@ max_completion_length: 768
 
 # --- Output ---
 output_dir: /tmp/cc_opd_out/ministral3-3b-ccopd
-save_strategy: epoch
-save_only_model: true
+# Step saves + limit 2: HF Jobs wipe /tmp on timeout, so hf_job_run uploads each new
+# checkpoint-* to the Hub as it appears (last two kept locally and remotely useful).
+save_strategy: steps
+save_steps: 500
+save_total_limit: 2
+save_only_model: false
 
 # --- Logging ---
 logging_steps: 5

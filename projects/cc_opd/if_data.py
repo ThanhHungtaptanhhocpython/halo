@@ -120,12 +120,25 @@ def load_raw_if_multi_rows(source: str) -> list[dict[str, Any]]:
 def load_ifeval_items(source: str) -> list[dict[str, Any]]:
     """Load google/IFEval items: ``{"key", "prompt", "instruction_id_list", "kwargs"}``.
 
-    Accepts a local ``.jsonl`` path (stdlib read, works tokenless at rerun) or a HF dataset id.
+    Accepts a local ``.jsonl`` (one item per line), the ``.json`` export from
+    ``export_ifeval_json`` (``{"items": [...]}``), or a HF dataset id.
     """
     path = Path(source)
     if path.suffix == ".jsonl" and path.exists():
         with path.open(encoding="utf-8") as fh:
             return [json.loads(line) for line in fh if line.strip()]
+    if path.suffix == ".json" and path.exists():
+        payload = json.loads(path.read_text(encoding="utf-8"))
+        items = payload.get("items", payload if isinstance(payload, list) else [])
+        return [
+            {
+                "key": item.get("key"),
+                "prompt": item["prompt"],
+                "instruction_id_list": list(item.get("instruction_id_list", [])),
+                "kwargs": list(item.get("kwargs", [])),
+            }
+            for item in items
+        ]
     from datasets import load_dataset  # lazy
 
     ds = load_dataset(source)

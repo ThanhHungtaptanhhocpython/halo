@@ -1,0 +1,85 @@
+{
+ "setting": "eval_cc_opd.py, temperature 0.6, top_p 1.0, max 1024 new tokens, 1x H200; full outputs in HF dataset cuongquangnam/ccopd-ministral3-3b-scale-evals; scale = cuongquangnam/ccopd-ministral3-3b-scale-adapter (2 epochs, ~3332 groups)",
+ "models": {
+  "base": {
+   "per_seed": {
+    "0": {
+     "ifeval_strict": 52.68,
+     "ifeval_instruction": 63.43,
+     "gsm8k": 89.61,
+     "mmlu": 61.52
+    },
+    "1": {
+     "ifeval_strict": 50.46,
+     "ifeval_instruction": 62.29,
+     "gsm8k": 88.32,
+     "mmlu": 61.52
+    },
+    "2": {
+     "ifeval_strict": 52.13,
+     "ifeval_instruction": 62.48,
+     "gsm8k": 90.22,
+     "mmlu": 62.51
+    }
+   },
+   "summary": {
+    "gsm8k": {
+     "mean": 89.38,
+     "std": 0.97
+    },
+    "ifeval_instruction": {
+     "mean": 62.73,
+     "std": 0.61
+    },
+    "ifeval_strict": {
+     "mean": 51.76,
+     "std": 1.16
+    },
+    "mmlu": {
+     "mean": 61.85,
+     "std": 0.57
+    }
+   }
+  },
+  "scale": {
+   "per_seed": {
+    "0": {
+     "ifeval_strict": 58.41,
+     "ifeval_instruction": 67.78,
+     "gsm8k": 71.72,
+     "mmlu": 61.42
+    },
+    "1": {
+     "ifeval_strict": 59.52,
+     "ifeval_instruction": 68.85,
+     "gsm8k": 73.69,
+     "mmlu": 61.32
+    },
+    "2": {
+     "ifeval_strict": 56.93,
+     "ifeval_instruction": 67.41,
+     "gsm8k": 72.86,
+     "mmlu": 60.32
+    }
+   },
+   "summary": {
+    "gsm8k": {
+     "mean": 72.76,
+     "std": 0.81
+    },
+    "ifeval_instruction": {
+     "mean": 68.01,
+     "std": 0.61
+    },
+    "ifeval_strict": {
+     "mean": 58.29,
+     "std": 1.06
+    },
+    "mmlu": {
+     "mean": 61.02,
+     "std": 0.5
+    }
+   }
+  }
+ }
+}

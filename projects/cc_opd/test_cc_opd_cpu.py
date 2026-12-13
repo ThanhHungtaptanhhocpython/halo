@@ -283,7 +283,7 @@ def test_ifeval_verifiers() -> None:
 def test_ifeval_export_and_eval_loader() -> None:
     import tempfile
 
-    from eval_cc_opd import _load_ifeval_items
+    from if_data import load_ifeval_items
 
     items = [
         {"key": 1, "prompt": "Say hi.", "instruction_id_list": ["punctuation:no_comma"], "kwargs": [{}]},
@@ -292,10 +292,11 @@ def test_ifeval_export_and_eval_loader() -> None:
     with tempfile.TemporaryDirectory() as tmp:
         path = Path(tmp) / "ifeval_eval.json"
         export_ifeval_json(items, path, model="m")
-        loaded = _load_ifeval_items(path)
+        loaded = load_ifeval_items(str(path))
     assert len(loaded) == 2
-    assert loaded[0] == ("Say hi.", ["punctuation:no_comma"], [{}])
-    assert loaded[1][1] == ["startend:quotation"]
+    assert loaded[0]["prompt"] == "Say hi."
+    assert loaded[0]["instruction_id_list"] == ["punctuation:no_comma"]
+    assert loaded[1]["instruction_id_list"] == ["startend:quotation"]
 
 
 def test_select_if_examples_from_local_jsonl(tmp_rows: list[dict] | None = None) -> None:

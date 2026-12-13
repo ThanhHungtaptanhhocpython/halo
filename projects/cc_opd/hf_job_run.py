@@ -14,6 +14,8 @@ Environment (all optional except HF_TOKEN):
   CC_OPD_TEACHER (default: the student), CC_OPD_CONSTRAINT_WEIGHT, CC_OPD_DISTILL_WEIGHT
   CC_OPD_IFEVAL_LIMIT first N IFEval items to score (0 = all 541); CC_OPD_MAX_STEPS caps training (0 = full epoch)
   CC_OPD_EXTRA_TRAIN_ARGS  extra --key=value overrides for the trainer, space separated
+  CC_OPD_SKIP_PREP=1  skip scoring; download train.jsonl / eval json from CC_OPD_DATA_REPO instead
+  CC_OPD_RESUME_CHECKPOINT  Hub path under MODEL_REPO (e.g. checkpoint-1500) or local dir to resume
 """
 
 from __future__ import annotations
@@ -23,6 +25,7 @@ import os
 import shlex
 import subprocess
 import sys
+import threading
 import time
 from collections import deque
 from pathlib import Path
@@ -86,9 +89,74 @@ def _upload_folder(folder: Path, repo_id: str, repo_type: str = "model") -> None
         print(f"upload of {folder} failed: {exc!r}", flush=True)
 
 
+def _checkpoint_dirs() -> list[Path]:
+    return sorted(OUT.glob("checkpoint-*"), key=lambda p: int(p.name.split("-")[-1]))
+
+
+def _checkpoint_ready(ckpt: Path) -> bool:
+    """True once a step save has finished writing adapter (or full) weights."""
+    return (ckpt / "adapter_model.safetensors").exists() or (ckpt / "model.safetensors").exists() or (
+        ckpt / "pytorch_model.bin"
+    ).exists()
+
+
+def _upload_checkpoint(ckpt: Path) -> None:
+    """Upload one checkpoint folder under MODEL_REPO/<checkpoint-N>/ (survives job wipe)."""
+    try:
+        api.upload_folder(repo_id=MODEL_REPO, folder_path=str(ckpt), path_in_repo=ckpt.name)
+        print(f"uploaded {ckpt.name} -> {MODEL_REPO}/{ckpt.name}", flush=True)
+    except Exception as exc:
+        print(f"upload of {ckpt} failed: {exc!r}", flush=True)
+
+
+def _sync_new_checkpoints(uploaded: set[str]) -> None:
+    for ckpt in _checkpoint_dirs():
+        if ckpt.name in uploaded or not _checkpoint_ready(ckpt):
+            continue
+        _upload_checkpoint(ckpt)
+        uploaded.add(ckpt.name)
+
+
+def _run_train_with_checkpoint_uploads(cmd: list[str]) -> None:
+    """Run train and push each new checkpoint-* to the Hub so a timeout still leaves adapters."""
+    uploaded: set[str] = set()
+    stop = threading.Event()
+
+    def _watch() -> None:
+        while not stop.wait(45.0):
+            _sync_new_checkpoints(uploaded)
+
+    watcher = threading.Thread(target=_watch, name="cc-opd-ckpt-upload", daemon=True)
+    watcher.start()
+    try:
+        _run_stage("train", cmd)
+    finally:
+        stop.set()
+        watcher.join(timeout=5.0)
+        _sync_new_checkpoints(uploaded)
+
+
 def _upload_adapter() -> None:
-    checkpoints = sorted(OUT.glob("checkpoint-*"), key=lambda p: int(p.name.split("-")[-1]))
+    checkpoints = _checkpoint_dirs()
+    # Latest checkpoint at repo root for eval; also keep named checkpoint-* uploads from the watcher.
     _upload_folder(checkpoints[-1] if checkpoints else OUT, MODEL_REPO)
+
+
+def _resolve_resume_checkpoint() -> str | None:
+    """Local path to resume from, or None. Downloads from Hub when CC_OPD_RESUME_CHECKPOINT is set."""
+    spec = _env("CC_OPD_RESUME_CHECKPOINT", "").strip()
+    if not spec:
+        return None
+    path = Path(spec)
+    if path.exists():
+        return str(path)
+    dest = OUT / Path(spec).name
+    dest.parent.mkdir(parents=True, exist_ok=True)
+    print(f"=== RESUME: downloading {MODEL_REPO}/{spec} -> {dest}", flush=True)
+    api.snapshot_download(repo_id=MODEL_REPO, allow_patterns=[f"{Path(spec).name}/**"], local_dir=str(OUT))
+    if not dest.exists():
+        raise SystemExit(f"CC_OPD_RESUME_CHECKPOINT={spec!r} not found in {MODEL_REPO}")
+    return str(dest)
 
 
 def _write_local_config() -> str:
@@ -119,28 +187,44 @@ def _eval_metrics(name: str) -> dict:
     return metrics
 
 
+def _download_data() -> None:
+    """Pull a previously uploaded prep folder from the Hub (train.jsonl + eval json)."""
+    DATA.mkdir(parents=True, exist_ok=True)
+    print(f"=== SKIP_PREP: downloading {DATA_REPO} -> {DATA}", flush=True)
+    api.snapshot_download(repo_id=DATA_REPO, repo_type="dataset", local_dir=str(DATA))
+    train = DATA / "train.jsonl"
+    if not train.exists():
+        raise SystemExit(f"CC_OPD_SKIP_PREP set but {train} missing in {DATA_REPO}")
+
+
 def main() -> None:
     api.create_repo(MODEL_REPO, private=True, exist_ok=True)
     api.create_repo(DATA_REPO, repo_type="dataset", private=True, exist_ok=True)
     py = sys.executable
+    skip_prep = _env("CC_OPD_SKIP_PREP", "0") == "1"
 
-    _run_stage("prep", [
-        py, "projects/cc_opd/prepare_offline_grpo_data.py",
-        "--model_name_or_path", MODEL, "--output_dir", str(DATA),
-        "--num_if_prompts", _env("CC_OPD_NUM_IF", "1200"),
-        "--num_synthetic_prompts", _env("CC_OPD_NUM_SYNTHETIC", "400"),
-        "--num_fresh_eval", _env("CC_OPD_NUM_FRESH", "40"),
-        "--group_size", _env("CC_OPD_GROUP_SIZE", "8"),
-        "--max_new_tokens", MAX_NEW_TOKENS, "--seed", SEED,
-        "--gen_batch_prompts", _env("CC_OPD_GEN_BATCH_PROMPTS", "32"),
-        "--teacher_name_or_path", _env("CC_OPD_TEACHER", MODEL),
-        "--constraint_weight", _env("CC_OPD_CONSTRAINT_WEIGHT", "1.0"),
-        "--distill_weight", _env("CC_OPD_DISTILL_WEIGHT", "0.0"),
-    ])
-    limit = int(_env("CC_OPD_IFEVAL_LIMIT", "0"))
-    if limit:
-        _limit_ifeval(limit)
-    _upload_folder(DATA, DATA_REPO, "dataset")
+    if skip_prep:
+        _download_data()
+        report["stages"].append({"stage": "prep", "returncode": 0, "seconds": 0.0, "log_tail": "skipped; hub download"})
+        _publish_report()
+    else:
+        _run_stage("prep", [
+            py, "projects/cc_opd/prepare_offline_grpo_data.py",
+            "--model_name_or_path", MODEL, "--output_dir", str(DATA),
+            "--num_if_prompts", _env("CC_OPD_NUM_IF", "1200"),
+            "--num_synthetic_prompts", _env("CC_OPD_NUM_SYNTHETIC", "400"),
+            "--num_fresh_eval", _env("CC_OPD_NUM_FRESH", "40"),
+            "--group_size", _env("CC_OPD_GROUP_SIZE", "8"),
+            "--max_new_tokens", MAX_NEW_TOKENS, "--seed", SEED,
+            "--gen_batch_prompts", _env("CC_OPD_GEN_BATCH_PROMPTS", "32"),
+            "--teacher_name_or_path", _env("CC_OPD_TEACHER", MODEL),
+            "--constraint_weight", _env("CC_OPD_CONSTRAINT_WEIGHT", "1.0"),
+            "--distill_weight", _env("CC_OPD_DISTILL_WEIGHT", "0.0"),
+        ])
+        limit = int(_env("CC_OPD_IFEVAL_LIMIT", "0"))
+        if limit:
+            _limit_ifeval(limit)
+        _upload_folder(DATA, DATA_REPO, "dataset")
 
     eval_cmd = [
         py, "projects/cc_opd/eval_cc_opd.py", "--model_name_or_path", MODEL,
@@ -158,8 +242,11 @@ def main() -> None:
     max_steps = int(_env("CC_OPD_MAX_STEPS", "0"))
     if max_steps:
         train_cmd.append(f"--max_steps={max_steps}")
+    resume = _resolve_resume_checkpoint()
+    if resume:
+        train_cmd.append(f"--resume_from_checkpoint={resume}")
     train_cmd += shlex.split(_env("CC_OPD_EXTRA_TRAIN_ARGS", ""))
-    _run_stage("train", train_cmd)
+    _run_train_with_checkpoint_uploads(train_cmd)
     _upload_adapter()
 
     _run_stage("eval_adapter", eval_cmd + ["--adapter_path", str(OUT), "--output_json", str(DATA / "eval_adapter.json")])
