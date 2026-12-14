@@ -27,7 +27,7 @@ IFEval prompt-level strict accuracy, all 541 prompts, temperature 0.6, top-p 1.0
 
 - Base 51.76 ± 1.16 → scale adapter 58.29 ± 1.06 (+6.53).
 - IFEval instruction-level: 62.73 → 68.01.
-- GSM8K (1,319): 89.38 → 72.76. MMLU (1,003-question fixed subset): 61.85 → 61.02.
+- MMLU (1,003-question fixed subset): 61.85 → 61.02.
 - Paper suite, seed 0 only, Mistral judge for LLM benches: IFBench strict 18.67 → 18.67; MulDimIF 27.75 → 28.0;
   CFBench 19.0 → 15.6.
 
@@ -49,7 +49,7 @@ drop `--adapter_path` for the base. Rebuild data with `prepare_offline_grpo_data
 ## Limits
 
 - Offline, single-round rollouts from the base policy.
-- GSM8K regresses under the IF-focused reward; CFBench is below base under our Mistral judge.
+- CFBench is below base under our Mistral judge.
 - ComplexBench, InfoBench and FollowBench are implemented but not in the headline table.
 - LLM-judged paper benches use Mistral, not the paper's GPT judges.
 

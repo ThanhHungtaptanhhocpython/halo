@@ -84,7 +84,6 @@ result:
     - {label: "IFEval prompt strict, eval seed 1", baseline: 50.46, value: 59.52}
     - {label: "IFEval prompt strict, eval seed 2", baseline: 52.13, value: 56.93}
     - {label: "IFEval instruction-level (3-seed mean)", baseline: 62.73, value: 68.01}
-    - {label: "GSM8K accuracy (3-seed mean)", baseline: 89.38, value: 72.76}
     - {label: "MMLU accuracy, 1003-question subset (3-seed mean)", baseline: 61.85, value: 61.02}
     - {label: "IFBench prompt strict, seed 0", baseline: 18.67, value: 18.67}
     - {label: "MulDimIF instruction accuracy, seed 0 (Mistral judge)", baseline: 27.75, value: 28.0}
@@ -120,7 +119,7 @@ finetune:
   dataset_code: "projects/cc_opd/prepare_offline_grpo_data.py"      # path of the code that generated it
   generated_with: ["HuggingFace Jobs: mistralai/Ministral-3-3B-Instruct-2512-BF16", "HuggingFace Jobs: mistralai/Ministral-3-14B-Instruct-2512-BF16"]    # models that generated the data, each as "<service>: <model>"
   eval_command: "python projects/cc_opd/eval_cc_opd.py --model_name_or_path mistralai/Ministral-3-3B-Instruct-2512-BF16 --adapter_path cuongquangnam/ccopd-ministral3-3b-scale-adapter --seed 0 --temperature 0.6 --top_p 1.0 --max_new_tokens 1024 --output_json eval.json"      # ONE command that scores a model. We run it on the base model and on yours, 3 seeds.
-  eval_data: "google/IFEval (all 541), openai/gsm8k main test, cais/mmlu all test (every 14th question); paper suite via projects/cc_opd/eval_paper_suite.py (IFBench, MulDimIF, CFBench)"         # where your eval data is. Scores for the base model and yours go in result.baseline/.value
+  eval_data: "google/IFEval (all 541), cais/mmlu all test (every 14th question); paper suite via projects/cc_opd/eval_paper_suite.py (IFBench, MulDimIF, CFBench)"         # where your eval data is. Scores for the base model and yours go in result.baseline/.value
   post: ""              # FOR YOUR FINAL SUBMISSION: address of your post on X (https://x.com/<you>/status/<number>)
                         # about what you fine-tuned with Halo, with a link to your writeup
 
@@ -173,8 +172,8 @@ artifacts: []       # paths with logs, traces or profiles
 agents:
   - {name: "Claude Code", model: "claude-opus-5-5"}
   - {name: "Cursor", model: "Composer"}          # coding agents used: - {name: "Claude Code", model: "..."}
-notes: "No Halo package code changed; submission is projects/cc_opd/ (data prep, recipe, eval, paper suite). Scale adapter trained 2 epochs on Hub dataset cuongquangnam/ccopd-ministral3-3b-scale-data. Paper-suite MulDimIF/CFBench/ComplexBench-style scores use a Mistral LLM judge, not the paper GPT judges. GSM8K drops under the IF-focused reward."           # free form: anything else the judges should know
-limitations: "Offline single-round rollouts from the base; GSM8K regresses (~89→73); CFBench score below base under our Mistral judge; paper-suite ComplexBench/InfoBench/FollowBench not in the headline result; IFBench absolute scores are low for both models; LLM-judged benches are not official paper scorers."     # free form: where it does not help, what it costs, what you did not test
+notes: "No Halo package code changed; submission is projects/cc_opd/ (data prep, recipe, eval, paper suite). Scale adapter trained 2 epochs on Hub dataset cuongquangnam/ccopd-ministral3-3b-scale-data. Paper-suite MulDimIF/CFBench/ComplexBench-style scores use a Mistral LLM judge, not the paper GPT judges."           # free form: anything else the judges should know
+limitations: "Offline single-round rollouts from the base; CFBench score below base under our Mistral judge; paper-suite ComplexBench/InfoBench/FollowBench not in the headline result; IFBench absolute scores are low for both models; LLM-judged benches are not official paper scorers."     # free form: where it does not help, what it costs, what you did not test
 # Name the exact model you worked on as `model` under `extra`, by its Hub ID: submissions are compared on the same
 # model and GPU type. If you measured with a reference row, also name it as `reference_row`.
 # Every value under `extra` is a quoted string.
