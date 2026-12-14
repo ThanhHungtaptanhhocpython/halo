@@ -9,7 +9,7 @@ update this file in the same commit as the manifest, and state no number here th
 - Model: mistralai/Ministral-3-3B-Instruct-2512-BF16
 - Best-use tracks: none
 - Team lead: @ThanhHungtaptanhhocpython
-- Branch of the public fork that holds the final code: duy/ft-mistral
+- Branch of the public fork that holds the final code: cuong/ft-mistral
 
 ## What changed and why
 
