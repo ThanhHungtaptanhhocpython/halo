@@ -1,0 +1,45 @@
+{
+  "model": "mistralai/Ministral-3-3B-Instruct-2512-BF16",
+  "adapter": null,
+  "seed": 0,
+  "temperature": 0.6,
+  "top_p": 1.0,
+  "n_samples": 1,
+  "judge_model": "mistral-medium-latest",
+  "mode": "scored",
+  "generations_json": "/Users/truongcongcuong/.cache/huggingface/hub/datasets--cuongquangnam--ccopd-ministral3-3b-paper-evals/snapshots/86c4e9fb9670471e7b7e6f89e5ff6cbe092b1419/paper_base_seed0.gens.json",
+  "ifbench": {
+    "num_prompts": 300,
+    "n_samples": 1,
+    "per_sample": [
+      {
+        "prompt_strict_accuracy": 18.67,
+        "instruction_accuracy": 20.35
+      }
+    ],
+    "prompt_strict_accuracy": 18.67,
+    "instruction_accuracy": 20.35
+  },
+  "muldimif": {
+    "num_prompts": 1200,
+    "n_samples": 1,
+    "judge_model": "mistral-medium-latest",
+    "judge_workers": 16,
+    "instruction_accuracy": 27.75,
+    "per_sample_instruction_accuracy": [
+      27.75
+    ],
+    "note": "Mistral LLM judge; not the paper GPT-4o / gpt-5.4-mini official scorer"
+  },
+  "cfbench": {
+    "num_prompts": 1000,
+    "n_samples": 1,
+    "judge_model": "mistral-medium-latest",
+    "judge_workers": 16,
+    "instruction_accuracy": 19.0,
+    "per_sample_instruction_accuracy": [
+      19.0
+    ],
+    "note": "Mistral LLM judge; not the paper GPT-4o / gpt-5.4-mini official scorer"
+  }
+}

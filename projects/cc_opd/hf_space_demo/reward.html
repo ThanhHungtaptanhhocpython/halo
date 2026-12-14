@@ -1,0 +1,64 @@
+
+<div style="font-family: ui-sans-serif, system-ui, -apple-system, Segoe UI, Roboto, Helvetica, Arial, sans-serif; line-height: 1.55; color: #111827;">
+  <h3 style="margin: 0 0 0.75rem 0; font-size: 1.25rem;">Reward function</h3>
+  <p style="margin: 0 0 1rem 0; color: #374151;">
+    For one completion <b>y</b> with constraint set <b>C</b> = {c<sub>1</sub>, …, c<sub>m</sub>},
+    the teacher force-scores <b>y</b> under the full prompt and under each leave-one-out prompt
+    C&nbsp;∖&nbsp;{c<sub>i</sub>}. ℓ<sub>t</sub>(C) is the teacher log-prob of token <b>t</b>.
+    Code: <code>completion_reward</code> in <code>prepare_offline_grpo_data.py</code>, shifts in <code>scoring.py</code>.
+  </p>
+
+  <div style="display: grid; gap: 0.75rem; margin-bottom: 1rem;">
+    <div style="border: 1px solid #e5e7eb; border-radius: 12px; padding: 0.9rem 1rem; background: #f9fafb;">
+      <div style="font-size: 0.75rem; letter-spacing: 0.04em; text-transform: uppercase; color: #6b7280; margin-bottom: 0.35rem;">1 · Counterfactual</div>
+      <div style="font-size: 0.95rem; color: #374151; margin-bottom: 0.5rem;">Does the teacher need each constraint for this answer?</div>
+      <div style="font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace; font-size: 0.95rem; background: white; border-radius: 8px; padding: 0.65rem 0.75rem; border: 1px solid #e5e7eb;">
+        δ<sub>t</sub> = Σ<sub>i</sub> ( ℓ<sub>t</sub>(C) − ℓ<sub>t</sub>(C ∖ {c<sub>i</sub>}) )<br/>
+        δ̂<sub>t</sub> = clip(δ<sub>t</sub>, −c, +c)<br/>
+        <b>r<sub>cf</sub></b> = λ · (1/T) Σ<sub>t</sub> δ̂<sub>t</sub>
+      </div>
+    </div>
+
+    <div style="border: 1px solid #e5e7eb; border-radius: 12px; padding: 0.9rem 1rem; background: #f9fafb;">
+      <div style="font-size: 0.75rem; letter-spacing: 0.04em; text-transform: uppercase; color: #6b7280; margin-bottom: 0.35rem;">2 · Verifier</div>
+      <div style="font-size: 0.95rem; color: #374151; margin-bottom: 0.5rem;">Fraction of constraints that pass pure-Python checkers on <b>y</b>.</div>
+      <div style="font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace; font-size: 0.95rem; background: white; border-radius: 8px; padding: 0.65rem 0.75rem; border: 1px solid #e5e7eb;">
+        <b>r<sub>ver</sub></b> = w<sub>ver</sub> · (#satisfied) / |C|
+      </div>
+    </div>
+
+    <div style="border: 1px solid #e5e7eb; border-radius: 12px; padding: 0.9rem 1rem; background: #f9fafb;">
+      <div style="font-size: 0.75rem; letter-spacing: 0.04em; text-transform: uppercase; color: #6b7280; margin-bottom: 0.35rem;">3 · Distill</div>
+      <div style="font-size: 0.95rem; color: #374151; margin-bottom: 0.5rem;">Mean teacher−student log-ratio (sequence form of −KL).</div>
+      <div style="font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace; font-size: 0.95rem; background: white; border-radius: 8px; padding: 0.65rem 0.75rem; border: 1px solid #e5e7eb;">
+        <b>r<sub>dist</sub></b> = (1/T) Σ<sub>t</sub> ( ℓ<sub>t</sub><sup>teacher</sup>(C) − ℓ<sub>t</sub><sup>student</sup>(C) )
+      </div>
+    </div>
+  </div>
+
+  <div style="border: 2px solid #111827; border-radius: 12px; padding: 1rem; text-align: center; background: white; margin-bottom: 1rem;">
+    <div style="font-size: 0.75rem; letter-spacing: 0.04em; text-transform: uppercase; color: #6b7280; margin-bottom: 0.4rem;">Stored offline GRPO reward</div>
+    <div style="font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace; font-size: 1.15rem;">
+      <b>r(y) = r<sub>cf</sub> + r<sub>ver</sub> + w<sub>dist</sub> · r<sub>dist</sub></b>
+    </div>
+  </div>
+
+  <table style="width:100%; border-collapse: collapse; font-size: 0.95rem; margin-bottom: 0.75rem;">
+    <thead>
+      <tr style="background:#111827; color:white;">
+        <th style="text-align:left; padding:0.5rem 0.75rem;">Knob</th>
+        <th style="text-align:right; padding:0.5rem 0.75rem;">Scale run</th>
+      </tr>
+    </thead>
+    <tbody>
+      <tr style="border-bottom:1px solid #e5e7eb;"><td style="padding:0.45rem 0.75rem;">λ (counterfactual)</td><td style="text-align:right; padding:0.45rem 0.75rem;">2</td></tr>
+      <tr style="border-bottom:1px solid #e5e7eb; background:#f9fafb;"><td style="padding:0.45rem 0.75rem;">c (clip)</td><td style="text-align:right; padding:0.45rem 0.75rem;">5</td></tr>
+      <tr style="border-bottom:1px solid #e5e7eb;"><td style="padding:0.45rem 0.75rem;">w<sub>ver</sub></td><td style="text-align:right; padding:0.45rem 0.75rem;">4</td></tr>
+      <tr><td style="padding:0.45rem 0.75rem;">w<sub>dist</sub></td><td style="text-align:right; padding:0.45rem 0.75rem;">1</td></tr>
+    </tbody>
+  </table>
+  <p style="margin:0; color:#4b5563; font-size:0.95rem;">
+    Positive δ<sub>t</sub> ⇒ the teacher likes token <b>t</b> more when the dropped constraint is present.
+    Training uses z-normalized advantages over 8 completions, DAPO, and <code>kl_beta = 0.05</code> toward the frozen base.
+  </p>
+</div>

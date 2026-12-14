@@ -26,40 +26,29 @@ This differs from the CC-OPD paper's online multi-GPU loop: rollouts are sampled
 
 ### Reward function
 
-For one completion `y` under constraint set `C = {c_1, …, c_m}`, the teacher is force-scored on the full prompt and on each leave-one-out prompt `C \ {c_i}`. Let `ℓ_t(C)` be the teacher's log-prob of token `t` of `y` under the full set, and `ℓ_t(C \ {c_i})` under leave-one-out `i`. Implemented as `completion_reward` plus the distill add-on in `projects/cc_opd/prepare_offline_grpo_data.py`; shift math in `projects/cc_opd/scoring.py`.
+For one completion **y** with constraint set **C** = {c₁ … cₘ}, the teacher force-scores **y** under the full prompt and under each leave-one-out prompt that drops one constraint. ℓₜ(C) is the teacher log-prob of token **t**. Code: `completion_reward` in `prepare_offline_grpo_data.py`, shifts in `scoring.py`.
 
-Per token, the raw counterfactual shift sums over constraints:
+| Term | What it is | Formula |
+|:--|:--|:--|
+| Counterfactual `r_cf` | Does the teacher “need” each constraint for this answer? | δₜ = Σᵢ [ℓₜ(C) − ℓₜ(C without cᵢ)] · then clip to [−c, +c] and average · `r_cf = λ · mean(δ̂)` |
+| Verifier `r_ver` | Do pure-Python checkers pass? | `r_ver = w_ver · (satisfied / \|C\|)` |
+| Distill `r_dist` | Teacher vs student log-probs (sequence −KL) | `r_dist = meanₜ [ℓₜᵗᵉᵃᶜʰᵉʳ(C) − ℓₜˢᵗᵘᵈᵉⁿᵗ(C)]` |
 
-\[
-\delta_t = \sum_{i=1}^{m} \bigl(\ell_t(C) - \ell_t(C \setminus \{c_i\})\bigr)
-\]
+**Total reward** written on each offline GRPO row:
 
-Symmetric clip, then mean over the completion's `T` tokens:
+```text
+r(y)  =  r_cf  +  r_ver  +  w_dist · r_dist
+```
 
-\[
-\hat{\delta}_t = \mathrm{clip}(\delta_t, -c, +c), \qquad
-r_{\mathrm{cf}} = \lambda \cdot \frac{1}{T}\sum_{t=1}^{T} \hat{\delta}_t
-\]
+| Knob | Scale run |
+|:--|--:|
+| λ (counterfactual weight) | 2 |
+| c (clip) | 5 |
+| w_ver | 4 |
+| w_dist | 1 |
 
-Verifier bonus: fraction of constraints that pass pure-Python checkers on `y`:
+A positive δₜ means the teacher likes token **t** more when the dropped constraint is present. The trainer then z-normalizes advantages over the eight completions and optimizes with DAPO plus `kl_beta = 0.05` toward the frozen base.
 
-\[
-r_{\mathrm{ver}} = w_{\mathrm{ver}} \cdot \frac{\#\{c \in C : c(y)\}}{|C|}
-\]
-
-Distill term: mean per-token teacher−student log-ratio on the full prompt, the sequence form of the paper's `-KL` credit:
-
-\[
-r_{\mathrm{dist}} = \frac{1}{T}\sum_{t=1}^{T}\bigl(\ell_t^{\mathrm{teacher}}(C) - \ell_t^{\mathrm{student}}(C)\bigr)
-\]
-
-Scalar reward stored on the offline GRPO row:
-
-\[
-r(y) = r_{\mathrm{cf}} + r_{\mathrm{ver}} + w_{\mathrm{dist}} \cdot r_{\mathrm{dist}}
-\]
-
-Scale-run values: `λ = 2`, `c = 5`, `w_ver = 4`, `w_dist = 1`. A positive `δ_t` means the teacher assigns higher probability to token `t` when the missing constraint is present, so that constraint is credited. The trainer then forms z-normalized advantages over the eight completions and applies DAPO with `kl_beta = 0.05` toward the frozen base.
 
 Submitted artifacts:
 
@@ -92,10 +81,10 @@ MMLU is roughly flat. CFBench is below base under our judge.
 ## How to reproduce
 
 ```bash
-# Train (1× H200). Reads the published Hub dataset; override epochs as in the scale job.
+# Train (1× H200). Recipe points at cuongquangnam/ccopd-ministral3-3b-scale-data, 2 epochs.
 torchrun --nproc_per_node=1 scripts/training/grpo/offline.py \
   projects/cc_opd/cc_opd_offline_grpo_ministral3.yaml \
-  --seed=42 --report_to=none --num_train_epochs=2 --warmup_steps=20
+  --seed=42 --report_to=none
 
 # Eval one seed (omit --adapter_path for the base).
 python projects/cc_opd/eval_cc_opd.py \

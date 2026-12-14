@@ -1,0 +1,6 @@
+transformers>=4.57.0
+peft>=0.14.0
+accelerate>=1.0.0
+sentencepiece
+protobuf
+torch

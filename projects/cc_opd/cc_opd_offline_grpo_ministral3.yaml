@@ -8,9 +8,9 @@
 model_name_or_path: mistralai/Ministral-3-3B-Instruct-2512-BF16
 use_liger_kernel: false
 
-# --- Dataset: the published prep output (hf_job_run.py swaps in the job's fresh train.jsonl) ---
+# --- Dataset: scale Hub set (hf_job_run.py may swap in the job's fresh train.jsonl) ---
 dataset:
-- duythduong/ccopd-ministral3-3b-train
+- cuongquangnam/ccopd-ministral3-3b-scale-data
 test_size: 0.05
 
 # --- Offline GRPO hyperparameters ---
@@ -29,14 +29,14 @@ lora_target_modules: '.*language_model\.layers\.\d+\.(self_attn\.(q_proj|k_proj|
 # --- Training ---
 per_device_train_batch_size: 2
 per_device_eval_batch_size: 2
-num_train_epochs: 1.0
+num_train_epochs: 2.0
 gradient_accumulation_steps: 8
 gradient_checkpointing: true
 gradient_checkpointing_kwargs:
   use_reentrant: false
 learning_rate: 5.0e-05
 lr_scheduler_type: cosine
-warmup_steps: 5
+warmup_steps: 20
 
 # --- Sequence lengths ---
 max_prompt_length: 1024           # prep skips rendered prompts over 1024 tokens; the template's system prompt alone is ~540

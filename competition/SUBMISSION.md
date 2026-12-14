@@ -37,9 +37,10 @@ IFEval prompt-level strict accuracy, all 541 prompts, temperature 0.6, top-p 1.0
 torchrun --nproc_per_node=1 scripts/training/grpo/offline.py projects/cc_opd/cc_opd_offline_grpo_ministral3.yaml --seed=42 --report_to=none
 ```
 
-One H200. It reads `cuongquangnam/ccopd-ministral3-3b-scale-data` (must be public for judging) and writes the
-adapter. Score with `python projects/cc_opd/eval_cc_opd.py --adapter_path <adapter> --seed <s> --temperature 0.6`;
-drop `--adapter_path` for the base. Rebuild data with `prepare_offline_grpo_data.py` (14B teacher on H200).
+One H200. The recipe’s `dataset` is `cuongquangnam/ccopd-ministral3-3b-scale-data` (must be public for
+judging), two epochs. Score with `python projects/cc_opd/eval_cc_opd.py --adapter_path <adapter> --seed <s>
+--temperature 0.6`; drop `--adapter_path` for the base. Rebuild data with `prepare_offline_grpo_data.py`
+(14B teacher on H200).
 
 ## What it builds on
 
