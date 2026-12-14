@@ -154,7 +154,7 @@ finetune:
   eval_command: "python projects/cc_opd/eval_cc_opd.py --model_name_or_path mistralai/Ministral-3-3B-Instruct-2512-BF16 --adapter_path cuongquangnam/ccopd-ministral3-3b-scale-adapter --seed 0 --temperature 0.6 --top_p 1.0 --max_new_tokens 1024 --output_json eval.json" # ONE command that scores a model. We run it on the base model and on yours, 3 seeds.
   eval_data: "google/IFEval (all 541), cais/mmlu all test (every 14th question); paper suite via projects/cc_opd/eval_paper_suite.py (IFBench, MulDimIF, CFBench)" # where your eval data is. Scores for the base model and yours go in result.baseline/.value
   post:
-    "https://x.com/cuong_qnom/status/2132359798163456041" # FOR YOUR FINAL SUBMISSION: address of your post on X (https://x.com/<you>/status/<number>)
+    "https://x.com/cuong_qnom/status/2132367735015498015" # FOR YOUR FINAL SUBMISSION: address of your post on X (https://x.com/<you>/status/<number>)
     # about what you fine-tuned with Halo, with a link to your writeup
 
 # ------------------------------------------------------------------------------------------------------------
