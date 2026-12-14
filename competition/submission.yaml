@@ -31,10 +31,10 @@ track: "ft-mistral"
 partner_tracks: []
 
 # One line naming what you did, for example "Fused MoE router removes two host syncs per layer".
-title: "Offline CC-OPD: counterfactual constraint rewards for Ministral-3-3B instruction following"
+title: "Offline CC-OPD at data scale for Ministral-3-3B instruction following"
 
 # What you changed, where, and why it is better. Anyone can read it once you push this file to your public fork.
-description: "LoRA post-training of Ministral-3-3B with Halo offline GRPO on rewards from a 14B teacher that scores each response with and without each constraint (an offline variant of CC-OPD), plus programmatic constraint checks. Raises IFEval prompt-level strict accuracy."
+description: "LoRA post-training of Ministral-3-3B with Halo offline GRPO on ~4k IF-style prompts and rewards from a 14B teacher that scores each response with and without each constraint (offline CC-OPD), plus programmatic checks. Raises IFEval prompt-level strict accuracy; paper-suite benches (IFBench, MulDimIF, CFBench) scored with a Mistral judge."
 
 # The commit of whitecircle/halo's competition branch that your work starts from: 40 lowercase hex
 # characters. It has to be a Halo commit, not one of your own. setup.sh fills it in. Everything between it
@@ -54,11 +54,11 @@ base_commit: "4a6c0a60420262c1da8de11b32277a0d1bc1581b"
 # With a reference row, this is its `compare.py measure` command at one point, or the trainer's launch line of
 # an rl or weight-sync row (README, "Measuring an optimization").
 run:
-  command: "torchrun --nproc_per_node=1 scripts/training/grpo/offline.py projects/cc_opd/cc_opd_offline_grpo_ministral3.yaml --seed=42"
+  command: "torchrun --nproc_per_node=1 scripts/training/grpo/offline.py projects/cc_opd/cc_opd_offline_grpo_ministral3.yaml --seed=42 --report_to=none"
   config: "projects/cc_opd/cc_opd_offline_grpo_ministral3.yaml"
   gpus: 1           # GPUs it needs, 1 to 8, on one node
   hardware: "H200"  # GPU type you measured on: H100 | H200 | B200 | B300 | RTX 6000 PRO. You are ranked per type.
-  minutes: 45       # how long the command takes on that hardware
+  minutes: 180       # how long the command takes on that hardware (scale data / 2 epochs)
 
 # ------------------------------------------------------------------------------------------------------------
 # 3. What you measured                                                                          (every track)
@@ -71,22 +71,24 @@ result:
   metric: "IFEval prompt-level strict accuracy, all 541 prompts"        # what you measured, for example "tokens per second per GPU" or "task success"
   unit: "%"
   baseline: 51.76   # headline number WITHOUT your change (base commit, or the base model)
-  value: 54.53      # the same WITH it
+  value: 58.29      # the same WITH it
   repeats: 3        # how many times you measured each side. At least 3.
   seed: 42
-  conditions: "eval seeds 0,1,2 (mean); temperature 0.6, top_p 1.0, max 1024 new tokens, batch 32; 1x H200; LoRA adapter on the base; scored by projects/cc_opd/eval_cc_opd.py"    # anything else that fixes the measurement: batch size, context length, sampling settings
+  conditions: "eval seeds 0,1,2 (mean); temperature 0.6, top_p 1.0, max 1024 new tokens; 1x H200; LoRA scale adapter; scored by projects/cc_opd/eval_cc_opd.py"    # anything else that fixes the measurement: batch size, context length, sampling settings
   # Every point you measured, slowdowns included, and every point your category requires. A submission that
   # leaves one out isn't judged. For SFT step time the required points are sequence lengths 1k, 2k, 4k, 8k,
   # 16k and 32k, each at batch size 1 and at the largest batch that fits. Long-context work also needs 64k
   # and 128k.
   points:
-    - {label: "IFEval prompt strict, eval seed 0", baseline: 52.68, value: 55.64}
-    - {label: "IFEval prompt strict, eval seed 1", baseline: 50.46, value: 53.42}
-    - {label: "IFEval prompt strict, eval seed 2", baseline: 52.13, value: 54.53}
-    - {label: "IFEval prompt strict, retrain with run.command (3-seed mean)", baseline: 51.76, value: 53.24}
-    - {label: "IFEval instruction-level (3-seed mean)", baseline: 62.73, value: 64.87}
-    - {label: "GSM8K accuracy (3-seed mean)", baseline: 89.38, value: 88.76}
-    - {label: "MMLU accuracy, 1003-question subset (3-seed mean)", baseline: 61.85, value: 61.95}
+    - {label: "IFEval prompt strict, eval seed 0", baseline: 52.68, value: 58.41}
+    - {label: "IFEval prompt strict, eval seed 1", baseline: 50.46, value: 59.52}
+    - {label: "IFEval prompt strict, eval seed 2", baseline: 52.13, value: 56.93}
+    - {label: "IFEval instruction-level (3-seed mean)", baseline: 62.73, value: 68.01}
+    - {label: "GSM8K accuracy (3-seed mean)", baseline: 89.38, value: 72.76}
+    - {label: "MMLU accuracy, 1003-question subset (3-seed mean)", baseline: 61.85, value: 61.02}
+    - {label: "IFBench prompt strict, seed 0", baseline: 18.67, value: 18.67}
+    - {label: "MulDimIF instruction accuracy, seed 0 (Mistral judge)", baseline: 27.75, value: 28.0}
+    - {label: "CFBench instruction accuracy, seed 0 (Mistral judge)", baseline: 19.0, value: 15.6}
   # - {label: "seq 4k, batch 1", baseline: 41200, value: 48900}
 
 # ------------------------------------------------------------------------------------------------------------
@@ -110,15 +112,15 @@ optimization:
 # 5. Post-training tracks                                                                         (ft-* only)
 # ------------------------------------------------------------------------------------------------------------
 finetune:
-  checkpoint: "duythduong/ccopd-ministral3-3b-v2"        # HuggingFace repo with your checkpoint or adapter. Private while you work;
+  checkpoint: "cuongquangnam/ccopd-ministral3-3b-scale-adapter"        # HuggingFace repo with your checkpoint or adapter. Private while you work;
                         # make it public for your final submission.
   recipe: "projects/cc_opd/cc_opd_offline_grpo_ministral3.yaml"            # path of the Halo config you trained with
-  command: "torchrun --nproc_per_node=1 scripts/training/grpo/offline.py projects/cc_opd/cc_opd_offline_grpo_ministral3.yaml --seed=42"           # the training command you ran. Its seed goes in result.seed.
-  dataset: "duythduong/ccopd-ministral3-3b-train"           # where your FULL training dataset is, on HuggingFace
+  command: "torchrun --nproc_per_node=1 scripts/training/grpo/offline.py projects/cc_opd/cc_opd_offline_grpo_ministral3.yaml --seed=42 --report_to=none"           # the training command you ran. Its seed goes in result.seed.
+  dataset: "cuongquangnam/ccopd-ministral3-3b-scale-data"           # where your FULL training dataset is, on HuggingFace
   dataset_code: "projects/cc_opd/prepare_offline_grpo_data.py"      # path of the code that generated it
   generated_with: ["HuggingFace Jobs: mistralai/Ministral-3-3B-Instruct-2512-BF16", "HuggingFace Jobs: mistralai/Ministral-3-14B-Instruct-2512-BF16"]    # models that generated the data, each as "<service>: <model>"
-  eval_command: "python projects/cc_opd/eval_cc_opd.py --model_name_or_path mistralai/Ministral-3-3B-Instruct-2512-BF16 --adapter_path duythduong/ccopd-ministral3-3b-v2 --seed 0 --output_json eval.json"      # ONE command that scores a model. We run it on the base model and on yours, 3 seeds.
-  eval_data: "google/IFEval (all 541), openai/gsm8k main test, cais/mmlu all test (every 14th question)"         # where your eval data is. Scores for the base model and yours go in result.baseline/.value
+  eval_command: "python projects/cc_opd/eval_cc_opd.py --model_name_or_path mistralai/Ministral-3-3B-Instruct-2512-BF16 --adapter_path cuongquangnam/ccopd-ministral3-3b-scale-adapter --seed 0 --temperature 0.6 --top_p 1.0 --max_new_tokens 1024 --output_json eval.json"      # ONE command that scores a model. We run it on the base model and on yours, 3 seeds.
+  eval_data: "google/IFEval (all 541), openai/gsm8k main test, cais/mmlu all test (every 14th question); paper suite via projects/cc_opd/eval_paper_suite.py (IFBench, MulDimIF, CFBench)"         # where your eval data is. Scores for the base model and yours go in result.baseline/.value
   post: ""              # FOR YOUR FINAL SUBMISSION: address of your post on X (https://x.com/<you>/status/<number>)
                         # about what you fine-tuned with Halo, with a link to your writeup
 
@@ -156,7 +158,8 @@ final_review: false
 #   3. Upload the archive to a Hugging Face repository, public by your final submission, and list its
 #      https://huggingface.co/ address here. An archive under 10 MB can be committed instead: list its path,
 #      for example trajectories.tar.gz.
-trajectories: []
+trajectories:
+  - "trajectories.tar.gz"
 builds_on:
   - "CC-OPD: Counterfactual Constraint-Conditioned On-Policy Distillation for Multi-Constraint Instruction Following (Zheng et al., EMNLP 2026), https://aclanthology.org/2026.emnlp-main.1037/"
   - "allenai/IF_multi_constraints_upto5, https://huggingface.co/datasets/allenai/IF_multi_constraints_upto5"
@@ -168,9 +171,10 @@ writeup: ""         # address of your writeup on your HuggingFace Space or on Lo
                     # a "Platforms used" section.
 artifacts: []       # paths with logs, traces or profiles
 agents:
-  - {name: "Claude Code", model: "claude-opus-5-5"}          # coding agents used: - {name: "Claude Code", model: "..."}
-notes: "No Halo code changed; the submission is the data pipeline, reward, recipe and eval in projects/cc_opd/. eval_command scores the submitted adapter; drop --adapter_path to score the base, and vary --seed for repeats. Retraining with run.command reproduced the training curve but gave +1.48 instead of +2.77 (bf16 GPU nondeterminism changes the LoRA update between runs)."           # free form: anything else the judges should know
-limitations: "Offline single-round rollouts from the base model; gain varies between training runs (+1.5 to +2.8); length and keyword-frequency constraints got worse; ~400 of 1,354 training prompts are synthetic from 8 base queries; IFEval scored by our reimplementation (18 of 834 instruction instances unsupported, counted as passed for both models)."     # free form: where it does not help, what it costs, what you did not test
+  - {name: "Claude Code", model: "claude-opus-5-5"}
+  - {name: "Cursor", model: "Composer"}          # coding agents used: - {name: "Claude Code", model: "..."}
+notes: "No Halo package code changed; submission is projects/cc_opd/ (data prep, recipe, eval, paper suite). Scale adapter trained 2 epochs on Hub dataset cuongquangnam/ccopd-ministral3-3b-scale-data. Paper-suite MulDimIF/CFBench/ComplexBench-style scores use a Mistral LLM judge, not the paper GPT judges. GSM8K drops under the IF-focused reward."           # free form: anything else the judges should know
+limitations: "Offline single-round rollouts from the base; GSM8K regresses (~89→73); CFBench score below base under our Mistral judge; paper-suite ComplexBench/InfoBench/FollowBench not in the headline result; IFBench absolute scores are low for both models; LLM-judged benches are not official paper scorers."     # free form: where it does not help, what it costs, what you did not test
 # Name the exact model you worked on as `model` under `extra`, by its Hub ID: submissions are compared on the same
 # model and GPU type. If you measured with a reference row, also name it as `reference_row`.
 # Every value under `extra` is a quoted string.

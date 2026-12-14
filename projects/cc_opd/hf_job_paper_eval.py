@@ -2,11 +2,12 @@
 
 Env:
   CC_OPD_EVAL_REPO (required)
-  CC_OPD_EVAL_NAME (file prefix stem, e.g. paper → paper_base_seed0.json / paper_scale_seed0.json)
+  CC_OPD_EVAL_NAME (file prefix stem, e.g. paper → paper_base_seed0.json)
   CC_OPD_MODEL, CC_OPD_ADAPTER (Hub id when evaluating the adapter)
   CC_OPD_EVAL_TARGETS  comma list: base, adapter, or both (default: adapter if CC_OPD_ADAPTER set else base)
   CC_OPD_PAPER_TASKS, CC_OPD_SEEDS, CC_OPD_EVAL_ARGS
-  MISTRAL_API_KEY (required for LLM-judged benches)
+  CC_OPD_PAPER_MODE  full | generate | score (default full). ``generate`` needs no MISTRAL_API_KEY.
+  MISTRAL_API_KEY (required for full/score LLM-judged benches)
 """
 
 from __future__ import annotations
@@ -17,7 +18,7 @@ import subprocess
 import sys
 from pathlib import Path
 
-from huggingface_hub import HfApi
+from huggingface_hub import HfApi, hf_hub_download
 
 REPO = Path(__file__).resolve().parent.parent.parent
 OUT = Path("/tmp/cc_opd_paper_eval")
@@ -55,7 +56,6 @@ def _targets() -> list[tuple[str, str | None]]:
             out.append(("scale" if t == "scale" else "adapter", adapter))
         elif t:
             raise SystemExit(f"unknown CC_OPD_EVAL_TARGETS entry {t!r}; use base and/or adapter")
-    # de-dupe while preserving order
     seen: set[str] = set()
     uniq: list[tuple[str, str | None]] = []
     for label, path in out:
@@ -68,15 +68,20 @@ def _targets() -> list[tuple[str, str | None]]:
 
 
 def main() -> None:
-    _install_ifbench_deps()
+    mode = (os.environ.get("CC_OPD_PAPER_MODE") or "full").strip().lower()
+    if mode not in ("full", "generate", "score"):
+        raise SystemExit(f"CC_OPD_PAPER_MODE must be full|generate|score, got {mode!r}")
+    tasks = os.environ.get("CC_OPD_PAPER_TASKS") or (
+        "ifbench,muldimif,cfbench,complexbench,infobench,followbench"
+    )
+    # Scoring IFBench (and full/score modes) needs langdetect/nltk. Generate only loads JSONL.
+    if mode != "generate":
+        _install_ifbench_deps()
     api = HfApi(token=os.environ["HF_TOKEN"])
     eval_repo = os.environ["CC_OPD_EVAL_REPO"]
     name = os.environ.get("CC_OPD_EVAL_NAME") or "paper"
     api.create_repo(eval_repo, repo_type="dataset", private=True, exist_ok=True)
     model = os.environ.get("CC_OPD_MODEL") or "mistralai/Ministral-3-3B-Instruct-2512-BF16"
-    tasks = os.environ.get("CC_OPD_PAPER_TASKS") or (
-        "ifbench,muldimif,cfbench,complexbench,infobench,followbench"
-    )
     OUT.mkdir(parents=True, exist_ok=True)
     failed: list[str] = []
     for label, adapter in _targets():
@@ -84,10 +89,13 @@ def main() -> None:
             seed = seed.strip()
             if not seed:
                 continue
-            out = OUT / f"{name}_{label}_seed{seed}.json"
+            suffix = ".gens.json" if mode == "generate" else ".json"
+            out = OUT / f"{name}_{label}_seed{seed}{suffix}"
             cmd = [
                 sys.executable,
                 "projects/cc_opd/eval_paper_suite.py",
+                "--mode",
+                mode,
                 "--model_name_or_path",
                 model,
                 "--tasks",
@@ -99,14 +107,21 @@ def main() -> None:
             ]
             if adapter:
                 cmd += ["--adapter_path", adapter]
+            if mode == "score":
+                gens_name = f"{name}_{label}_seed{seed}.gens.json"
+                gens_path = hf_hub_download(
+                    eval_repo, gens_name, repo_type="dataset", local_dir=str(OUT)
+                )
+                cmd += ["--generations_json", gens_path]
             cmd += shlex.split(os.environ.get("CC_OPD_EVAL_ARGS", ""))
-            print(f"=== PAPER EVAL {label} seed {seed}: {shlex.join(cmd)}", flush=True)
+            print(f"=== PAPER EVAL {mode} {label} seed {seed}: {shlex.join(cmd)}", flush=True)
             if subprocess.run(cmd, cwd=str(REPO)).returncode != 0:
                 failed.append(f"{label}:{seed}")
                 continue
             api.upload_file(
                 path_or_fileobj=str(out), path_in_repo=out.name, repo_id=eval_repo, repo_type="dataset"
             )
+            print(f"uploaded {out.name} -> {eval_repo}", flush=True)
     if failed:
         raise SystemExit(f"failed runs {failed}")
     print("=== PAPER EVAL DONE ===", flush=True)

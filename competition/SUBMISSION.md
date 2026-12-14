@@ -13,51 +13,45 @@ update this file in the same commit as the manifest, and state no number here th
 
 ## What changed and why
 
-Ministral-3-3B follows most constraints in a multi-constraint prompt but often drops one, and IFEval's
-prompt-level strict score counts such a prompt as failed. We post-trained it with Halo's offline GRPO
-(`scripts/training/grpo/offline.py`, LoRA r16) on rewards built in `projects/cc_opd/prepare_offline_grpo_data.py`,
-an offline variant of CC-OPD (EMNLP 2026). The 3B student samples 8 responses per prompt. Ministral-3-14B scores
-each response under the full prompt and again with each constraint removed, and the clipped log-probability shift
-gives per-constraint credit. Pure-Python constraint checks and a teacher-minus-student log-probability term are
-added on top. No Halo code is changed: the work is the data pipeline, the reward, the recipe and the evaluation.
+Ministral-3-3B often satisfies most constraints in a multi-constraint prompt but drops one, so IFEval's
+prompt-level strict score fails the whole prompt. We post-trained it with Halo offline GRPO
+(`scripts/training/grpo/offline.py`, LoRA) on a larger IF-style offline-CC-OPD dataset: a 14B teacher scores
+each of eight student responses with and without each constraint, and programmatic checks add reward. Prep and
+training live in `projects/cc_opd/`; no Halo package code is changed. The submitted checkpoint is the scale
+adapter `cuongquangnam/ccopd-ministral3-3b-scale-adapter`.
 
 ## Result
 
 IFEval prompt-level strict accuracy, all 541 prompts, temperature 0.6, top-p 1.0, up to 1,024 new tokens, seeds
-0, 1 and 2, one H200, training seed 42, scored by `projects/cc_opd/eval_cc_opd.py`:
+0, 1 and 2, one H200, scored by `projects/cc_opd/eval_cc_opd.py`:
 
-- Base 51.76 ± 1.16, submitted checkpoint 54.53 ± 1.11 (+2.77; higher on every seed).
-- Retraining with the same command gave 53.24 ± 0.81 (+1.48). The two adapters differ (mean cosine 0.85 of the
-  LoRA updates) although their loss curves match, from bf16 GPU nondeterminism over 583 steps.
-- IFEval instruction-level: 62.73 → 64.87.
-- GSM8K (1,319): 89.38 → 88.76. MMLU (1,003-question fixed subset): 61.85 → 61.95. Both within seed noise.
+- Base 51.76 ± 1.16 → scale adapter 58.29 ± 1.06 (+6.53).
+- IFEval instruction-level: 62.73 → 68.01.
+- GSM8K (1,319): 89.38 → 72.76. MMLU (1,003-question fixed subset): 61.85 → 61.02.
+- Paper suite, seed 0 only, Mistral judge for LLM benches: IFBench strict 18.67 → 18.67; MulDimIF 27.75 → 28.0;
+  CFBench 19.0 → 15.6.
 
 ## How to reproduce
 
 ```bash
-torchrun --nproc_per_node=1 scripts/training/grpo/offline.py projects/cc_opd/cc_opd_offline_grpo_ministral3.yaml --seed=42
+torchrun --nproc_per_node=1 scripts/training/grpo/offline.py projects/cc_opd/cc_opd_offline_grpo_ministral3.yaml --seed=42 --report_to=none
 ```
 
-One H200, 45 minutes. It reads the published dataset `duythduong/ccopd-ministral3-3b-train` and writes the adapter
-to the recipe's `output_dir`. Score a model with `python projects/cc_opd/eval_cc_opd.py --adapter_path <adapter>
---seed <s>`; drop `--adapter_path` for the base. The dataset itself is rebuilt by `prepare_offline_grpo_data.py`
-(about 70 minutes on an H200, with the 14B teacher).
+One H200. It reads `cuongquangnam/ccopd-ministral3-3b-scale-data` (must be public for judging) and writes the
+adapter. Score with `python projects/cc_opd/eval_cc_opd.py --adapter_path <adapter> --seed <s> --temperature 0.6`;
+drop `--adapter_path` for the base. Rebuild data with `prepare_offline_grpo_data.py` (14B teacher on H200).
 
 ## What it builds on
 
-- CC-OPD (Zheng et al., EMNLP 2026), https://aclanthology.org/2026.emnlp-main.1037/: the leave-one-constraint-out
-  teacher signal.
-- allenai/IF_multi_constraints_upto5: training prompts. google/IFEval: evaluation.
+- CC-OPD (Zheng et al., EMNLP 2026), https://aclanthology.org/2026.emnlp-main.1037/
+- allenai/IF_multi_constraints_upto5; google/IFEval
 
 ## Limits
 
-- Offline and single round: rollouts are sampled once from the base model, not refreshed as the policy changes.
-- The gain varies between training runs (+1.5 to +2.8 over two runs).
-- Constraints on length (word and sentence counts) and keyword frequency got worse. Rollouts cut at the token cap
-  were dropped, which biases training toward short answers.
-- About 400 of the 1,354 training prompts are synthetic and built from 8 base queries.
-- The IFEval scorer is our own reimplementation; 18 of its 834 instruction instances are unsupported and count as
-  passed for both models.
+- Offline, single-round rollouts from the base policy.
+- GSM8K regresses under the IF-focused reward; CFBench is below base under our Mistral judge.
+- ComplexBench, InfoBench and FollowBench are implemented but not in the headline table.
+- LLM-judged paper benches use Mistral, not the paper's GPT judges.
 
 ## Acknowledgment
 

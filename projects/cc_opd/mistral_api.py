@@ -7,11 +7,13 @@ import os
 import time
 import urllib.error
 import urllib.request
+from concurrent.futures import ThreadPoolExecutor, as_completed
 from typing import Any  # used by _message_text
 
 
 # mistral-large-latest may return a thinking content list; medium/small return plain text.
 DEFAULT_JUDGE_MODEL = "mistral-medium-latest"
+DEFAULT_JUDGE_WORKERS = 16
 API_URL = "https://api.mistral.ai/v1/chat/completions"
 
 
@@ -126,3 +128,28 @@ def judge_constraints(
         "raw": raw,
         "parse_error": False,
     }
+
+
+def judge_constraints_many(
+    rows: list[dict[str, Any]],
+    *,
+    model: str = DEFAULT_JUDGE_MODEL,
+    workers: int = DEFAULT_JUDGE_WORKERS,
+) -> list[dict[str, Any]]:
+    """Judge many ``{prompt, response, constraints}`` rows concurrently; preserve order."""
+    if not rows:
+        return []
+    n_workers = max(1, min(int(workers), len(rows)))
+    out: list[dict[str, Any] | None] = [None] * len(rows)
+
+    def _one(i: int, row: dict[str, Any]) -> tuple[int, dict[str, Any]]:
+        return i, judge_constraints(
+            row["prompt"], row["response"], list(row["constraints"]), model=model
+        )
+
+    with ThreadPoolExecutor(max_workers=n_workers) as pool:
+        futs = [pool.submit(_one, i, row) for i, row in enumerate(rows)]
+        for fut in as_completed(futs):
+            i, judged = fut.result()
+            out[i] = judged
+    return [r if r is not None else {"all_pass": False, "per_constraint": [], "parse_error": True} for r in out]

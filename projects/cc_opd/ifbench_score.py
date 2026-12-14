@@ -9,11 +9,6 @@ from typing import Any
 
 _HERE = Path(__file__).resolve().parent
 _VENDOR = _HERE / "vendor"
-if str(_VENDOR) not in sys.path:
-    sys.path.insert(0, str(_VENDOR))
-
-import ifbench_evaluation_lib as evaluation_lib  # noqa: E402
-
 
 DEFAULT_IFEVAL_TEST = _HERE / "data" / "IFBench_test.jsonl"
 
@@ -35,6 +30,10 @@ def score_ifbench_responses(
     loose: bool = False,
 ) -> dict[str, Any]:
     """Map prompts → responses and run strict (default) or loose IFBench scoring."""
+    if str(_VENDOR) not in sys.path:
+        sys.path.insert(0, str(_VENDOR))
+    import ifbench_evaluation_lib as evaluation_lib  # noqa: PLC0415
+
     if len(items) != len(responses):
         raise ValueError(f"items ({len(items)}) and responses ({len(responses)}) length mismatch")
     prompt_to_response = {it["prompt"]: resp for it, resp in zip(items, responses)}
